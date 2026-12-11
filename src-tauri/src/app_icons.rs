@@ -16,6 +16,25 @@ pub fn init(data_dir: &Path) {
     let dir = data_dir.join("icons");
     let _ = std::fs::create_dir_all(&dir);
     let _ = ICON_DIR.set(dir);
+    cache_agent_apps();
+}
+
+/// The Agents tab shows these logos even before their apps have been in
+/// the foreground, so fetch them from the usual install folders.
+fn cache_agent_apps() {
+    let Some(programs) = dirs::data_local_dir().map(|d| d.join("Programs")) else {
+        return;
+    };
+    for (name, path) in [
+        ("cursor.exe", "cursor/Cursor.exe"),
+        ("antigravity.exe", "Antigravity/Antigravity.exe"),
+        ("opencode.exe", "@opencode-aidesktop/OpenCode.exe"),
+    ] {
+        let exe = programs.join(path);
+        if exe.is_file() {
+            ensure_cached(name, &exe);
+        }
+    }
 }
 
 fn icon_path(exe_name: &str) -> Option<PathBuf> {

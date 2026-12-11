@@ -1,14 +1,17 @@
 :root {
-  --bg: rgba(9, 9, 12, 0.98);
-  --card: rgba(255, 255, 255, 0.04);
-  --card-2: rgba(255, 255, 255, 0.07);
-  --border: rgba(255, 255, 255, 0.07);
-  --text: #f0f0f4;
-  --text-dim: #87878f;
+  --island: #000;
+  --text: #f5f5f7;
+  --text-2: rgba(255, 255, 255, 0.58);
+  --text-3: rgba(255, 255, 255, 0.36);
+  --fill: rgba(255, 255, 255, 0.065);
+  --fill-2: rgba(255, 255, 255, 0.11);
+  --fill-3: rgba(255, 255, 255, 0.17);
   --accent: #3b7bff;
-  --accent-soft: rgba(59, 123, 255, 0.16);
-  --green: #34d399;
-  --danger: #f87171;
+  --warm: #ff9f0a;
+  --danger: #ff453a;
+  --green: #30d158;
+  /* One spring for every size change. */
+  --spring: cubic-bezier(0.32, 1.18, 0.5, 1);
 }
 
 * {
@@ -16,7 +19,7 @@
   padding: 0;
   box-sizing: border-box;
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+  scrollbar-color: var(--fill-2) transparent;
 }
 
 [hidden] {
@@ -27,116 +30,186 @@ html,
 body {
   background: transparent;
   overflow: hidden;
-  font-family:
-    "Inter",
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    Roboto,
-    sans-serif;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-size: 12.5px;
+  line-height: 1.35;
   color: var(--text);
   user-select: none;
   cursor: default;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
 }
 
 button {
-  font-family: inherit;
+  font: inherit;
   color: inherit;
   background: none;
   border: none;
   cursor: pointer;
 }
 
-input {
-  font-family: inherit;
+button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+i {
+  font-style: normal;
+  display: inline-flex;
+}
+
+svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+input,
+textarea {
+  font: inherit;
   color: var(--text);
-  background: rgba(255, 255, 255, 0.045);
-  border: 1px solid var(--border);
+  background: var(--fill);
+  border: 1px solid transparent;
   border-radius: 9px;
-  padding: 7px 10px;
-  font-size: 11px;
+  padding: 6px 10px;
   outline: none;
   user-select: text;
   width: 100%;
+  color-scheme: dark;
 }
 
-input:focus {
-  border-color: rgba(59, 123, 255, 0.55);
-  background: rgba(255, 255, 255, 0.06);
+input:focus,
+textarea:focus {
+  background: var(--fill-2);
 }
 
-input::placeholder {
-  color: rgba(135, 135, 143, 0.65);
+input::placeholder,
+textarea::placeholder {
+  color: var(--text-3);
 }
 
-.card {
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  padding: 9px 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  min-width: 0;
-  min-height: 0;
-}
-
-.icon-btn {
-  display: flex;
+/* icon button */
+.ib {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--card);
-  color: var(--text-dim);
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: var(--text-2);
   flex-shrink: 0;
-  transition: background 0.12s ease, color 0.12s ease;
+  transition: background 0.12s ease, color 0.12s ease, transform 0.12s ease;
 }
 
-.icon-btn:hover {
-  background: var(--card-2);
+.ib:hover {
+  background: var(--fill-2);
   color: var(--text);
+}
+
+.ib:active {
+  transform: scale(0.92);
+}
+
+.ib.small {
+  width: 22px;
+  height: 22px;
+}
+
+.pill-btn {
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: var(--fill-2);
+  font-weight: 600;
+  flex-shrink: 0;
+  transition: background 0.12s ease;
+}
+
+.pill-btn:hover {
+  background: var(--fill-3);
+}
+
+.pill-btn.warm {
+  background: rgba(255, 159, 10, 0.2);
+  color: var(--warm);
+}
+
+.pill-btn.warm:hover {
+  background: rgba(255, 159, 10, 0.3);
+}
+
+.chip-btn {
+  padding: 3px 10px;
+  border-radius: 999px;
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.chip-btn:hover {
+  color: var(--text);
+  background: var(--fill);
+}
+
+.chip-btn.active {
+  color: var(--text);
+  background: var(--fill-2);
+}
+
+.text-btn {
+  color: var(--text-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 3px 6px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+.text-btn:hover {
+  color: var(--text);
+  background: var(--fill);
 }
 
 .mini-btn {
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 600;
-  color: var(--text);
-  background: var(--card-2);
-  border: 1px solid var(--border);
+  background: var(--fill-2);
   border-radius: 8px;
-  padding: 5px 11px;
-  transition: background 0.12s ease;
+  padding: 5px 12px;
   flex-shrink: 0;
 }
 
 .mini-btn:hover {
-  background: rgba(255, 255, 255, 0.11);
+  background: var(--fill-3);
 }
 
 .mini-btn.primary {
   background: var(--accent);
-  border-color: transparent;
   color: #fff;
 }
 
 .mini-btn.primary:hover {
-  background: #2e6bf0;
+  filter: brightness(1.1);
+}
+
+.tile {
+  background: var(--fill);
+  border-radius: 16px;
+  min-width: 0;
+  min-height: 0;
 }
 
 .empty {
-  font-size: 10.5px;
-  color: var(--text-dim);
+  color: var(--text-3);
+  font-size: 11.5px;
   padding: 4px 2px;
 }
 
 ::-webkit-scrollbar {
   width: 4px;
+  height: 4px;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.13);
+  background: var(--fill-2);
   border-radius: 2px;
 }

@@ -1,44 +1,57 @@
-//! System sound effects played through the Windows audio session.
+//! Alert sounds, using the sounds that ship with Windows.
 
-use std::time::Duration;
+#[derive(Clone, Copy, Debug)]
+pub enum Chime {
+    /// A focus or break timer ran out: a longer alarm.
+    Timer,
+    /// A coding agent finished its turn.
+    AgentDone,
+    /// A coding agent is waiting on you.
+    AgentWaiting,
+    /// A download landed.
+    Download,
+}
 
-/// Double-chime that announces a finished focus session. Runs on its own
-/// thread so the caller (a Tauri command) never blocks the UI.
-pub fn notification_chime() {
-    std::thread::spawn(|| {
+impl Chime {
+    fn file(self) -> &'static str {
+        match self {
+            Chime::Timer => "Alarm03.wav",
+            Chime::AgentDone => "Windows Notify System Generic.wav",
+            Chime::AgentWaiting => "Windows Notify Messaging.wav",
+            Chime::Download => "Windows Notify.wav",
+        }
+    }
+}
+
+/// Plays on its own thread so the caller never blocks. Playback itself is
+/// synchronous: an asynchronous sound is cut off when its thread exits.
+pub fn play(chime: Chime) {
+    std::thread::spawn(move || {
         #[cfg(windows)]
         {
             #[link(name = "winmm")]
             extern "system" {
-                fn PlaySoundW(pszsound: *const u16, hmod: isize, fdwsound: u32) -> i32;
+                fn PlaySoundW(sound: *const u16, module: isize, flags: u32) -> i32;
             }
-
-            const SND_ASYNC: u32 = 0x0001;
+            const SND_SYNC: u32 = 0x0000;
             const SND_NODEFAULT: u32 = 0x0002;
+            const SND_ALIAS: u32 = 0x0001_0000;
             const SND_FILENAME: u32 = 0x0002_0000;
-            const SND_ALIAS: u32 = 0x0000;
 
-            let play = |name: &str, flags: u32| -> bool {
-                let wide: Vec<u16> = name
-                    .encode_utf16()
-                    .chain(std::iter::once(0))
-                    .collect();
-                unsafe { PlaySoundW(wide.as_ptr(), 0, flags) != 0 }
+            let windir = std::env::var("WINDIR").unwrap_or_else(|_| "C:\\Windows".into());
+            let wide = |s: &str| -> Vec<u16> { s.encode_utf16().chain(Some(0)).collect() };
+            let file = wide(&format!("{windir}\\Media\\{}", chime.file()));
+
+            let ok = unsafe {
+                PlaySoundW(file.as_ptr(), 0, SND_SYNC | SND_NODEFAULT | SND_FILENAME) != 0
             };
-
-            let file = "C:\\Windows\\Media\\Windows Notify.wav";
-            let file_flags = SND_ASYNC | SND_NODEFAULT | SND_FILENAME;
-            let first = play(file, file_flags);
-            eprintln!("[sound] chime 1: {first}");
-            if first {
-                // Second chime after the first ring finishes: unmistakable.
-                std::thread::sleep(Duration::from_millis(1100));
-                let second = play(file, file_flags);
-                eprintln!("[sound] chime 2: {second}");
-            } else {
-                let fallback = play("SystemDefault", SND_ASYNC | SND_ALIAS);
-                eprintln!("[sound] fallback chime: {fallback}");
+            eprintln!("[sound] {chime:?}: {ok}");
+            if !ok {
+                let fallback = wide("SystemAsterisk");
+                unsafe { PlaySoundW(fallback.as_ptr(), 0, SND_SYNC | SND_ALIAS) };
             }
         }
+        #[cfg(not(windows))]
+        let _ = chime;
     });
 }

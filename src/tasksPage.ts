@@ -1,4 +1,5 @@
 import { ICONS } from "./icons";
+import { showPage } from "./island";
 import {
   addTask,
   deleteTask,
@@ -9,20 +10,15 @@ import {
   updateTask,
 } from "./tasksStore";
 import type { Task } from "./types";
-import "./tokens.css";
-import "./styles.css";
 
 const $ = (id: string): HTMLElement => document.getElementById(id)!;
 
-export interface TasksPageHooks {
-  /** Called when the user closes the page. */
-  onClose: () => void;
-}
+type Mode = "day" | "unscheduled" | "done";
 
 const state = {
   viewMonth: new Date(),
   selectedDay: todayStr(),
-  mode: "day" as "day" | "unscheduled",
+  mode: "day" as Mode,
 };
 
 function todayStr(): string {
@@ -39,7 +35,7 @@ function fmtDateLocal(d: Date): string {
 }
 
 function fmtDuration(min: number | null): string {
-  return min === null ? "no est" : `${min}m`;
+  return min === null ? "estimate" : `${min}m`;
 }
 
 function fmtDayLabel(date: string): string {
@@ -210,47 +206,90 @@ function doneRow(t: Task): HTMLElement {
   return row;
 }
 
+/** The calendar day a task was completed on. */
+function doneDay(t: Task): string {
+  return t.done_ts ? fmtDateLocal(new Date(t.done_ts * 1000)) : (t.due_date ?? "");
+}
+
+function relativeDay(date: string): string {
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (date === todayStr()) return "Today";
+  if (date === fmtDateLocal(yesterday)) return "Yesterday";
+  return date ? fmtDayLabel(date) : "Earlier";
+}
+
+function header(text: string): HTMLElement {
+  const node = document.createElement("span");
+  node.className = "done-header";
+  node.textContent = text;
+  return node;
+}
+
 /** Re-renders the list purely from the store — no fetching here.
- *  Today's view also pulls in overdue tasks (they demand attention). */
+ *
+ *  An open task shows on the day it is due, and today also collects the
+ *  overdue ones. A finished task shows only on the day it was finished;
+ *  the Done view keeps the history, newest first. */
 function renderList(): void {
   const all = getTasks();
   const today = todayStr();
-  const visible =
-    state.mode === "day"
-      ? all.filter(
-          (t) =>
-            !t.done &&
-            (t.due_date === state.selectedDay ||
-              (state.selectedDay === today &&
-                t.due_date !== null &&
-                t.due_date < today)),
-        )
-      : all.filter((t) => !t.done && t.due_date === null);
-  const done = all.filter((t) => t.done);
+  const { mode, selectedDay } = state;
+  const open = all.filter((t) => !t.done);
+  const finished = all
+    .filter((t) => t.done)
+    .sort((a, b) => (b.done_ts ?? 0) - (a.done_ts ?? 0));
 
-  $("t-open-count").textContent = `${all.filter((t) => !t.done).length} open`;
+  $("t-open-count").textContent = `${open.length} open`;
   $("t-list-title").textContent =
-    state.mode === "day" ? fmtDayLabel(state.selectedDay) : "Unscheduled";
+    mode === "day" ? relativeDay(selectedDay) : mode === "done" ? "Completed" : "Unscheduled";
 
   const list = $("t-list");
   list.innerHTML = "";
-  if (!visible.length && !done.length) {
-    list.innerHTML = `<span class="empty">${
-      state.mode === "day" ? "Nothing scheduled this day" : "Nothing unscheduled"
-    }</span>`;
+  const empty = (text: string): void => {
+    const node = document.createElement("span");
+    node.className = "empty";
+    node.textContent = text;
+    list.appendChild(node);
+  };
+
+  if (mode === "done") {
+    if (!finished.length) empty("Nothing completed in the last 60 days");
+    let day: string | null = null;
+    for (const t of finished) {
+      if (doneDay(t) !== day) {
+        day = doneDay(t);
+        list.appendChild(header(relativeDay(day)));
+      }
+      list.appendChild(doneRow(t));
+    }
     return;
   }
-  for (const t of visible) {
-    const overdue =
-      state.selectedDay === today && !!t.due_date && t.due_date < today;
-    list.appendChild(taskRow(t, overdue));
-  }
 
+  const isOverdue = (t: Task): boolean => !!t.due_date && t.due_date < today;
+  const visible =
+    mode === "day"
+      ? open.filter(
+          (t) => t.due_date === selectedDay || (selectedDay === today && isOverdue(t)),
+        )
+      : open.filter((t) => t.due_date === null);
+  const done =
+    mode === "day"
+      ? finished.filter((t) => doneDay(t) === selectedDay)
+      : finished.filter((t) => t.due_date === null && doneDay(t) === today);
+
+  for (const t of visible) list.appendChild(taskRow(t, isOverdue(t)));
+  if (!visible.length && !done.length) {
+    empty(
+      mode === "unscheduled"
+        ? "Nothing unscheduled"
+        : selectedDay < today
+          ? "Nothing was completed this day"
+          : "Nothing scheduled this day",
+    );
+  }
   if (done.length) {
-    const header = document.createElement("span");
-    header.className = "done-header";
-    header.textContent = "Done";
-    list.appendChild(header);
+    list.appendChild(header(`Done · ${done.length}`));
     for (const t of done) list.appendChild(doneRow(t));
   }
 }
@@ -328,7 +367,7 @@ function renderEdit(row: HTMLElement, t: Task): void {
   notesInput.addEventListener("keydown", (e) => e.key === "Enter" && submit());
   titleInput.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
-      e.stopPropagation();
+      e.preventDefault();
       renderList();
     }
   });
@@ -364,7 +403,12 @@ function setupAddForm(): void {
     void addTask({
       title: t,
       notes: notes.value.trim() || null,
-      due_date: state.mode === "day" ? state.selectedDay : null,
+      due_date:
+        state.mode === "unscheduled"
+          ? null
+          : state.mode === "day"
+            ? state.selectedDay
+            : todayStr(),
       duration_min: null,
     });
     resetAddForm();
@@ -377,19 +421,10 @@ function setupAddForm(): void {
 
 /* ============================ setup ============================ */
 
-export function focusAddInput(): void {
-  ($("t-title") as HTMLInputElement).focus();
-}
-
-export function refreshTasksPage(): void {
-  void refreshTasks();
-}
-
-export function setupTasksPage(hooks: TasksPageHooks): void {
+export function setupTasksPage(): void {
   setupCalendar();
   setupAddForm();
 
-  $("t-close").addEventListener("click", () => hooks.onClose());
   $("t-focus").addEventListener("click", () => {
     document.dispatchEvent(
       new CustomEvent("focus-request", {
@@ -398,9 +433,24 @@ export function setupTasksPage(hooks: TasksPageHooks): void {
     );
   });
 
+  // A day picked on the Home calendar opens here.
+  document.addEventListener("open-day", (e) => {
+    const date = (e as CustomEvent<string>).detail;
+    const d = new Date(`${date}T12:00:00`);
+    state.selectedDay = date;
+    state.viewMonth = new Date(d.getFullYear(), d.getMonth(), 1);
+    state.mode = "day";
+    document
+      .querySelectorAll<HTMLButtonElement>("#t-mode .seg-btn")
+      .forEach((x) => x.classList.toggle("active", x.dataset.mode === "day"));
+    renderCalendar();
+    renderList();
+    showPage("tasks");
+  });
+
   document.querySelectorAll<HTMLButtonElement>("#t-mode .seg-btn").forEach((b) =>
     b.addEventListener("click", () => {
-      const mode = (b.dataset.mode as "day" | "unscheduled") ?? "day";
+      const mode = (b.dataset.mode as Mode) ?? "day";
       if (mode === state.mode) return;
       state.mode = mode;
       document
@@ -411,13 +461,30 @@ export function setupTasksPage(hooks: TasksPageHooks): void {
   );
 
   // The store is the single source of truth: re-render on any change,
-  // wherever it came from (this page, the dashboard preview, ...).
+  // wherever it came from (this page, Home, ...).
   subscribeTasks(renderList);
 
   renderCalendar();
   renderList();
+  followMidnight();
 }
 
-export interface TasksPageHooks {
-  onClose: () => void;
+/** The notch runs for days, so "today" has to move on with the clock. */
+function followMidnight(): void {
+  let today = todayStr();
+  const check = (): void => {
+    const now = todayStr();
+    if (now === today) return;
+    if (state.selectedDay === today) {
+      state.selectedDay = now;
+      state.viewMonth = new Date();
+    }
+    today = now;
+    renderCalendar();
+    // Re-renders every subscriber, Home's calendar and agenda included.
+    void refreshTasks();
+  };
+  setInterval(check, 30_000);
+  // Timers pause while the PC sleeps; catch up as soon as the notch is used.
+  document.addEventListener("pointerenter", check, true);
 }

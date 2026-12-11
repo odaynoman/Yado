@@ -4,163 +4,193 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Yado Notch</title>
-    <script type="module" src="/src/main.ts" defer></script>
+    <script type="module" src="/src/main.ts"></script>
   </head>
 
   <body>
-    <main class="canvas" id="canvas">
-      <div class="island" id="island" data-stage="compact" data-page="dashboard" data-focus="">
-        <div class="focus-line" id="focus-line" hidden>
-          <div class="focus-line-fill" id="focus-line-fill"></div>
-        </div>
-
-        <button class="pill-face" id="pill" title="Expand">
-          <svg class="pill-icon" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="9"/>
-            <path d="M12 7v5l3 2"/>
-          </svg>
-          <span class="pill-clock" id="pill-clock">--:--</span>
-          <span class="pill-task" id="pill-task"></span>
-          <span class="pill-streak">&#x1F525;<b id="pill-streak">0</b></span>
+    <main class="canvas">
+      <div class="island" id="island" data-stage="compact" data-page="shelf" data-tab="home">
+        <!-- ===================== compact pill ===================== -->
+        <button class="pill" id="pill" aria-label="Open Yado Notch">
+          <span class="pill-left" id="pill-left"></span>
+          <span class="pill-mid" id="pill-mid"></span>
+          <span class="pill-right" id="pill-right"></span>
+          <span class="pill-progress" id="pill-progress" hidden><i></i></span>
         </button>
 
-        <div class="page page-dashboard">
-          <header class="widget-header">
-            <span class="dot"></span>
-            <span class="title">Yado Notch</span>
-            <span class="header-chip" id="header-streak">&#x1F525; 0d</span>
-            <span class="date" id="today-date"></span>
-            <button class="icon-btn" id="tasks-btn" title="Tasks">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-                <path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
-              </svg>
-            </button>
-            <button class="icon-btn" id="settings-btn" title="Settings">
-              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="3"/>
-                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
-              </svg>
-            </button>
-            <button class="icon-btn" id="collapse-btn" title="Collapse">
-              <svg width="10" height="10" viewBox="0 0 10 10">
-                <path d="M2 6.5 L5 3.5 L8 6.5" stroke="currentColor" stroke-width="1.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>
-            </button>
+        <!-- ===================== shelf (tabs) ===================== -->
+        <div class="page page-shelf">
+          <header class="bar">
+            <span class="bar-title" id="shelf-title">Home</span>
+            <div class="seg" id="agents-view" hidden>
+              <button class="chip-btn" data-view="usage">Usage</button>
+              <button class="chip-btn" data-view="sessions">Sessions<b id="sessions-badge" hidden></b></button>
+              <button class="chip-btn" data-view="recent">Alerts</button>
+            </div>
+            <span class="meter" id="meter"></span>
+            <button class="ib" id="awake-btn" title="Keep this PC awake" data-icon="coffee"></button>
           </header>
 
-          <div class="view" id="main-view">
-            <section class="card shelf-card" id="shelf-card" hidden>
-              <div class="card-head">
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/>
-                </svg>
-                <span class="card-label">Shelf</span>
-                <span class="card-value" id="shelf-count">0</span>
-              </div>
-              <div class="shelf-items" id="shelf-items"></div>
-            </section>
+          <!-- home -->
+          <section class="panel panel-home" data-panel="home">
+            <div class="col">
+              <article class="tile media" id="media">
+                <div class="media-empty" id="media-empty">
+                  <i data-icon="music"></i>
+                  <span>Nothing playing</span>
+                </div>
+                <div class="media-body" id="media-body" hidden>
+                  <div class="media-top">
+                    <div class="art" id="media-art"></div>
+                    <div class="media-meta">
+                      <span class="media-title" id="media-title"></span>
+                      <span class="media-artist" id="media-artist"></span>
+                    </div>
+                  </div>
+                  <div class="seek">
+                    <span id="media-pos">0:00</span>
+                    <input type="range" id="media-seek" min="0" max="0" value="0" step="1" aria-label="Seek" />
+                    <span id="media-dur">0:00</span>
+                  </div>
+                  <div class="transport">
+                    <button class="ib" id="media-prev" title="Previous" data-icon="prev"></button>
+                    <button class="ib big" id="media-toggle" title="Play or pause"></button>
+                    <button class="ib" id="media-next" title="Next" data-icon="next"></button>
+                  </div>
+                </div>
+              </article>
 
-            <div class="cols">
-              <section class="card todo-card">
-                <div class="card-head">
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-                    <path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
-                  </svg>
-                  <span class="card-label">To do</span>
-                  <span class="card-value" id="todo-count">0</span>
+              <article class="tile timer" id="timer">
+                <div class="timer-head">
+                  <button class="chip-btn" data-kind="focus">Focus</button>
+                  <button class="chip-btn" data-kind="break">Break</button>
+                  <span class="timer-task" id="timer-task"></span>
                 </div>
-                <div class="task-list" id="task-preview"></div>
-                <div class="add-row todo-add">
-                  <input type="text" id="todo-add-input" placeholder="Add a task" autocomplete="off" />
-                  <button class="mini-btn primary" id="todo-add-btn">Add</button>
+                <div class="ruler" id="ruler" title="Scroll or drag to set minutes">
+                  <div class="ruler-strip" id="ruler-strip"></div>
                 </div>
-              </section>
-
-              <section class="card streak-card">
-                <div class="card-head">
-                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>
-                  </svg>
-                  <span class="card-label">Journey Streak</span>
-                  <span class="card-value" id="stat-streak">0d</span>
+                <div class="timer-foot">
+                  <button class="pill-btn warm" id="timer-start">Start</button>
+                  <button class="ib" id="timer-stop" title="Stop" data-icon="x" hidden></button>
+                  <span class="timer-time" id="timer-time">25:00</span>
                 </div>
-                <div class="heatmap" id="heatmap"></div>
-                <div class="mini-stats">
-                  <span>Today <b id="stat-today">0</b></span>
-                  <span>Total <b id="stat-total">0</b></span>
-                </div>
-              </section>
+              </article>
             </div>
-          </div>
 
-          <div class="focus-bar" id="focus-bar" hidden>
-            <button class="icon-btn tiny" id="focus-toggle" title="Pause">
-              <svg id="focus-pause-ic" width="9" height="9" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
-              <svg id="focus-play-ic" width="9" height="9" viewBox="0 0 24 24" fill="currentColor" style="display:none"><path d="M7 4l14 8-14 8z"/></svg>
-            </button>
-            <span class="focus-time" id="focus-count">25:00</span>
-            <span class="focus-task" id="focus-task"></span>
-            <button class="icon-btn tiny" id="focus-stop" title="Stop">
-              <svg width="9" height="9" viewBox="0 0 10 10"><path d="M2.5 2.5 L7.5 7.5 M7.5 2.5 L2.5 7.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-            </button>
-          </div>
+            <article class="tile agenda">
+              <div class="month-head">
+                <span class="month-title" id="mini-title"></span>
+                <button class="ib small" id="mini-prev" title="Previous month" data-icon="left"></button>
+                <button class="ib small" id="mini-next" title="Next month" data-icon="right"></button>
+              </div>
+              <div class="month" id="mini-month"></div>
+              <div class="agenda-list" id="agenda-list"></div>
+              <div class="quick-add">
+                <input type="text" id="quick-input" placeholder="Add a task for today" autocomplete="off" />
+                <button class="ib small" id="quick-add" title="Add task" data-icon="plus"></button>
+              </div>
+            </article>
+          </section>
 
-          <div class="media-bar" id="media-card" hidden>
-            <div class="media-art" id="media-art">&#x266B;</div>
-            <span class="media-title" id="media-title"></span>
-            <span class="media-artist" id="media-artist"></span>
-            <span class="media-time" id="media-pos">0:00</span>
-            <input type="range" id="media-seek" min="0" max="0" value="0" step="1" />
-            <span class="media-time" id="media-dur">0:00</span>
-            <button class="icon-btn tiny" id="media-prev" title="Previous">
-              <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
-            </button>
-            <button class="media-toggle" id="media-toggle" title="Play / pause"></button>
-            <button class="icon-btn tiny" id="media-next" title="Next">
-              <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
-            </button>
-          </div>
+          <!-- agents -->
+          <section class="panel panel-agents" data-panel="agents">
+            <div class="agents-view" data-view="usage">
+              <div class="dials" id="dials"></div>
+              <div class="detail" id="usage-detail"></div>
+            </div>
+            <div class="agents-view" data-view="sessions" hidden>
+              <div class="agents-list" id="agents-list"></div>
+            </div>
+            <div class="agents-view" data-view="recent" hidden>
+              <div class="agents-list" id="alerts-list"></div>
+              <button class="text-btn" id="alerts-clear">Clear history</button>
+            </div>
+          </section>
+
+          <!-- file tray -->
+          <section class="panel panel-tray" data-panel="tray">
+            <div class="panel-head">
+              <span class="panel-title" id="tray-title">File Tray</span>
+              <div class="actions" id="tray-selection-actions" hidden>
+                <button class="text-btn" id="tray-open">Open</button>
+                <button class="text-btn" id="tray-copy">Copy</button>
+                <button class="text-btn" id="tray-zip">Zip</button>
+                <button class="text-btn" id="tray-reveal">Show in folder</button>
+                <button class="text-btn" id="tray-remove">Remove</button>
+              </div>
+              <button class="text-btn" id="tray-clear">Clear all</button>
+            </div>
+            <div class="tray-grid" id="tray-grid"></div>
+            <div class="drop-zone" id="tray-empty">
+              <i data-icon="download"></i>
+              <strong>Drop files here</strong>
+              <span>Hold them in the notch, then drag them out wherever you need.</span>
+            </div>
+          </section>
+
+          <!-- clipboard -->
+          <section class="panel panel-clip" data-panel="clip">
+            <div class="panel-head">
+              <div class="filters" id="clip-filters">
+                <button class="chip-btn" data-filter="all">All</button>
+                <button class="chip-btn" data-filter="text">Text</button>
+                <button class="chip-btn" data-filter="link">Links</button>
+                <button class="chip-btn" data-filter="color">Colors</button>
+                <button class="chip-btn" data-filter="files">Files</button>
+                <button class="chip-btn" data-filter="image">Images</button>
+              </div>
+              <input type="search" id="clip-search" placeholder="Search" autocomplete="off" />
+              <button class="text-btn" id="clip-clear" title="Pinned items are kept">Clear</button>
+            </div>
+            <div class="clip-grid" id="clip-grid"></div>
+          </section>
+
+          <!-- notes -->
+          <section class="panel panel-notes" data-panel="notes">
+            <textarea id="notes" placeholder="Jot something down. It saves as you type." spellcheck="false"></textarea>
+          </section>
         </div>
 
-        <div class="page page-tasks">
-          <header class="tpage-header">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
-              <path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/>
-            </svg>
-            <span class="tpage-title">Tasks</span>
-            <span class="header-chip" id="t-open-count">0 open</span>
-            <button class="icon-btn" id="t-focus" title="Start a focus session">
-              <svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l14 8-14 8z"/></svg>
-            </button>
-            <button class="icon-btn" id="t-close" title="Back">
-              <svg width="10" height="10" viewBox="0 0 10 10"><path d="M2.5 2.5 L7.5 7.5 M7.5 2.5 L2.5 7.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-            </button>
-          </header>
+        <!-- ===================== floating dock ===================== -->
+        <nav class="dock" role="tablist">
+          <button class="tab" data-tab="home" role="tab" title="Home"><i data-icon="home"></i><span>Home</span></button>
+          <button class="tab" data-tab="agents" role="tab" title="Agents"><i data-icon="agents"></i><span>Agents</span><b id="agents-badge" hidden></b></button>
+          <button class="tab" data-tab="tray" role="tab" title="File tray"><i data-icon="tray"></i><span>Tray</span><b id="tray-badge" hidden></b></button>
+          <button class="tab" data-tab="clip" role="tab" title="Clipboard"><i data-icon="clipboard"></i><span>Clipboard</span></button>
+          <button class="tab" data-tab="notes" role="tab" title="Notes"><i data-icon="note"></i><span>Notes</span></button>
+          <hr />
+          <button class="ib" id="tasks-btn" title="Tasks" data-icon="tasks"></button>
+          <button class="ib" id="settings-btn" title="Settings" data-icon="settings"></button>
+        </nav>
 
+        <!-- ===================== tasks ===================== -->
+        <div class="page page-tasks">
+          <header class="bar">
+            <button class="ib" id="t-close" title="Back" data-icon="left"></button>
+            <span class="bar-title">Tasks</span>
+            <span class="count" id="t-open-count">0 open</span>
+            <button class="pill-btn" id="t-focus">Start focus</button>
+          </header>
           <div class="tpage-body">
-            <aside class="card tcal">
-              <div class="cal-nav">
-                <button class="icon-btn" id="cal-prev" title="Previous month">
-                  <svg width="9" height="9" viewBox="0 0 10 10"><path d="M6.5 2 L3.5 5 L6.5 8" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </button>
-                <span class="cal-title" id="cal-title"></span>
-                <button class="icon-btn" id="cal-next" title="Next month">
-                  <svg width="9" height="9" viewBox="0 0 10 10"><path d="M3.5 2 L6.5 5 L3.5 8" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </button>
+            <aside class="tile tcal">
+              <div class="month-head">
+                <span class="month-title" id="cal-title"></span>
+                <button class="ib small" id="cal-prev" title="Previous month" data-icon="left"></button>
+                <button class="ib small" id="cal-next" title="Next month" data-icon="right"></button>
               </div>
               <div class="cal-grid cal-weekdays">
                 <span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span>
               </div>
-              <div class="cal-grid cal-days" id="cal-days"></div>
-              <button class="cal-today-btn" id="cal-today">Today</button>
+              <div class="cal-grid" id="cal-days"></div>
+              <button class="text-btn" id="cal-today">Today</button>
             </aside>
-
             <section class="tlist-pane">
-              <div class="tlist-head">
-                <span class="tlist-title" id="t-list-title">Today</span>
-                <div class="segmented" id="t-mode">
-                  <button class="seg-btn active" data-mode="day">Day</button>
-                  <button class="seg-btn" data-mode="unscheduled">Unscheduled</button>
+              <div class="panel-head">
+                <span class="panel-title" id="t-list-title">Today</span>
+                <div class="filters" id="t-mode">
+                  <button class="chip-btn seg-btn active" data-mode="day">Day</button>
+                  <button class="chip-btn seg-btn" data-mode="unscheduled">Unscheduled</button>
+                  <button class="chip-btn seg-btn" data-mode="done">Done</button>
                 </div>
               </div>
               <div class="tlist" id="t-list"></div>
@@ -178,65 +208,92 @@
           </div>
         </div>
 
+        <!-- ===================== settings ===================== -->
         <div class="page page-settings">
-          <header class="tpage-header">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="3"/>
-              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
-            </svg>
-            <span class="tpage-title">Settings</span>
-            <button class="icon-btn" id="settings-close" title="Back" style="margin-left:auto">
-              <svg width="10" height="10" viewBox="0 0 10 10"><path d="M2.5 2.5 L7.5 7.5 M7.5 2.5 L2.5 7.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-            </button>
+          <header class="bar">
+            <button class="ib" id="settings-close" title="Back" data-icon="left"></button>
+            <span class="bar-title">Settings</span>
+            <span class="save-hint" id="save-hint" hidden>Saved</span>
+            <button class="pill-btn" id="save-btn">Save</button>
           </header>
-
           <div class="settings-body">
-            <section class="settings-group">
-              <span class="group-title">Usage · last 7 days</span>
+            <section class="group">
+              <div class="row">
+                <span class="row-name">Launch at startup</span>
+                <button class="switch" id="autostart-switch" role="switch" aria-label="Launch at startup"></button>
+              </div>
+            </section>
+
+            <section class="group" id="alerts-group">
+              <div class="group-head">
+                <span class="group-title">Alerts and sounds</span>
+                <button class="mini-btn" id="test-sound">Test sound</button>
+              </div>
+              <div class="row"><span class="row-name">Tell me when an agent finishes or needs me</span><button class="switch" role="switch" data-pref="agentAlerts" aria-label="Agent alerts"></button></div>
+              <div class="row"><span class="row-name">Agent sound</span><button class="switch" role="switch" data-pref="soundAgent" aria-label="Agent sound"></button></div>
+              <div class="row"><span class="row-name">Timer sound</span><button class="switch" role="switch" data-pref="soundTimer" aria-label="Timer sound"></button></div>
+              <div class="row"><span class="row-name">Download sound</span><button class="switch" role="switch" data-pref="soundDownload" aria-label="Download sound"></button></div>
+              <div class="row"><span class="row-name">Open the notch from anywhere</span><kbd>Ctrl + Alt + Y</kbd></div>
+              <div class="row"><span class="row-name">Show alerts over other windows</span><button class="switch" role="switch" data-pref="peek" aria-label="Show alerts over other windows"></button></div>
+              <div class="row"><span class="row-name">Guess when Cursor or Antigravity finish (can be wrong)</span><button class="switch" role="switch" data-pref="cursorAlerts" aria-label="Cursor alerts"></button></div>
+            </section>
+
+            <section class="group">
+              <span class="group-title">Agent usage rings</span>
+              <p class="hint">Your tools don't share their plan limits, so each ring compares you with your busiest stretch. Set your own numbers if you know them.</p>
+              <div class="row">
+                <span class="row-name">Claude weekly reset</span>
+                <select id="week-day">
+                  <option value="-1">Not set</option>
+                  <option value="1">Monday</option>
+                  <option value="2">Tuesday</option>
+                  <option value="3">Wednesday</option>
+                  <option value="4">Thursday</option>
+                  <option value="5">Friday</option>
+                  <option value="6">Saturday</option>
+                  <option value="0">Sunday</option>
+                </select>
+                <input type="time" id="week-time" step="3600" />
+              </div>
+              <div class="row"><span class="row-name">Claude 5-hour cap, million tokens</span><input type="number" id="cap-5h" min="0" step="0.5" placeholder="Auto" /></div>
+              <div class="row"><span class="row-name">Claude weekly cap, million tokens</span><input type="number" id="cap-week" min="0" step="1" placeholder="Auto" /></div>
+            </section>
+
+            <section class="group">
+              <div class="group-head">
+                <span class="group-title">Activity</span>
+                <span class="count" id="activity-summary"></span>
+              </div>
+              <div class="heatmap" id="heatmap"></div>
               <div class="usage-list" id="usage-list"></div>
             </section>
 
-            <section class="settings-group">
-              <span class="group-title">Tracking</span>
-              <div class="segmented" id="mode-seg">
-                <button class="seg-btn" data-mode="all">Track all apps</button>
-                <button class="seg-btn" data-mode="allowlist">Only chosen apps</button>
+            <section class="group">
+              <div class="group-head">
+                <span class="group-title">App tracking</span>
+                <div class="filters" id="mode-seg">
+                  <button class="chip-btn seg-btn" data-mode="all">All apps</button>
+                  <button class="chip-btn seg-btn" data-mode="allowlist">Only chosen</button>
+                </div>
               </div>
               <div class="app-list" id="app-list"></div>
-              <div class="add-row">
-                <input type="text" id="app-input" placeholder="Add app by name (e.g. chrome.exe)" autocomplete="off" />
+              <div class="tadd-row">
+                <input type="text" id="app-input" placeholder="Add an app, e.g. chrome.exe" autocomplete="off" />
                 <button class="mini-btn" id="app-add">Add</button>
               </div>
             </section>
 
-            <section class="settings-group">
-              <span class="group-title">System</span>
-              <div class="app-item">
-                <span class="app-item-name">Launch at startup</span>
-                <button class="switch" id="autostart-switch" role="switch"></button>
-              </div>
-            </section>
-
-            <section class="settings-group">
-              <span class="group-title">File watching</span>
-              <p class="group-hint">
-                File changes in these folders count as save events. Leave empty to watch
-                your standard folders (Desktop, Documents, Downloads, Pictures, Videos).
-              </p>
-              <div class="add-row">
-                <input type="text" id="folders-input" placeholder="C:\projects\app; D:\notes" autocomplete="off" />
-              </div>
+            <section class="group">
+              <span class="group-title">Watched folders</span>
+              <p class="hint">Saves in these folders count as activity. Leave empty for your standard folders.</p>
+              <input type="text" id="folders-input" placeholder="C:\projects\app; D:\notes" autocomplete="off" />
             </section>
           </div>
-
-          <footer class="settings-footer">
-            <span class="save-hint" id="save-hint" hidden>Saved — tracker applies it in ~1.5s</span>
-            <button class="primary-btn" id="save-btn">Save</button>
-          </footer>
         </div>
 
-        <div class="focus-overlay" id="schedule-overlay" hidden>
-          <div class="focus-pop">
+        <!-- ===================== popovers ===================== -->
+        <div class="overlay" id="schedule-overlay" hidden>
+          <div class="pop">
             <span class="pop-title">Schedule</span>
             <div class="pop-task" id="schedule-task"></div>
             <div class="pop-actions">
@@ -252,36 +309,14 @@
           </div>
         </div>
 
-        <div class="focus-overlay" id="focus-overlay" hidden>
-          <div class="focus-pop">
-            <span class="pop-title">Focus duration</span>
-            <div class="steppers">
-              <div class="stepper">
-                <span class="step-label">MIN</span>
-                <button class="step-btn" id="min-up">
-                  <svg width="9" height="9" viewBox="0 0 10 10"><path d="M2 6.5 L5 3.5 L8 6.5" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </button>
-                <span class="step-value" id="min-val">25</span>
-                <button class="step-btn" id="min-down">
-                  <svg width="9" height="9" viewBox="0 0 10 10"><path d="M2 3.5 L5 6.5 L8 3.5" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </button>
-              </div>
-              <span class="step-colon">:</span>
-              <div class="stepper">
-                <span class="step-label">SEC</span>
-                <button class="step-btn" id="sec-up">
-                  <svg width="9" height="9" viewBox="0 0 10 10"><path d="M2 6.5 L5 3.5 L8 6.5" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </button>
-                <span class="step-value" id="sec-val">00</span>
-                <button class="step-btn" id="sec-down">
-                  <svg width="9" height="9" viewBox="0 0 10 10"><path d="M2 3.5 L5 6.5 L8 3.5" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                </button>
-              </div>
-            </div>
-            <div class="pop-task" id="pop-task"></div>
+        <div class="overlay" id="estimate-overlay" hidden>
+          <div class="pop">
+            <span class="pop-title">Time estimate (minutes)</span>
+            <div class="pop-task" id="estimate-task"></div>
+            <input type="number" id="estimate-input" min="0" max="600" step="5" />
             <div class="pop-actions">
-              <button class="mini-btn primary" id="focus-start">Start</button>
-              <button class="mini-btn" id="focus-pop-cancel">Cancel</button>
+              <button class="mini-btn primary" id="estimate-apply">Apply</button>
+              <button class="mini-btn" id="estimate-cancel">Cancel</button>
             </div>
           </div>
         </div>

@@ -20,6 +20,10 @@ pub fn expand_now(app: AppHandle, shared: State<'_, SharedHandle>) {
 #[tauri::command]
 pub fn collapse_now(app: AppHandle, shared: State<'_, SharedHandle>) {
     notch_daemon::collapse_now(&shared, &app);
+    #[cfg(windows)]
+    if let Some(Ok(hwnd)) = app.get_webview_window("main").map(|w| w.hwnd()) {
+        crate::windows::z_order::return_focus(hwnd.0 as isize);
+    }
 }
 
 #[tauri::command]
@@ -368,29 +372,4 @@ fn drag_preview_png() -> std::path::PathBuf {
 #[tauri::command]
 pub fn get_app_icon(app: String) -> Option<String> {
     app_icons::data_url(&app)
-}
-
-#[tauri::command]
-pub fn notify_focus_done(app: AppHandle, title: String) -> Result<(), String> {
-    use tauri_plugin_notification::NotificationExt;
-    eprintln!("[focus] session completed, notifying: {title}");
-    crate::sound::notification_chime();
-    match app
-        .notification()
-        .builder()
-        .title("Focus session complete")
-        .body(&title)
-        .show()
-    {
-        Ok(_) => {
-            eprintln!("[focus] toast shown");
-            Ok(())
-        }
-        Err(e) => {
-            // Toasts from unsigned dev builds are dropped by Windows; the
-            // chime above is the reliable signal until the app is installed.
-            eprintln!("[focus] toast not shown: {e}");
-            Ok(())
-        }
-    }
 }

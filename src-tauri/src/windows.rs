@@ -58,6 +58,132 @@ pub mod z_order {
         }
     }
 
+    /// Keeps the window out of Alt+Tab and the "Apps" list. Tao rewrites
+    /// the extended style whenever click-through changes, which drops the
+    /// flag, so this runs after every change. Cheap when nothing is wrong.
+    pub fn ensure_tool_window(hwnd: isize) {
+        unsafe {
+            let cur = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            let wanted = (cur & !WS_EX_APPWINDOW) | WS_EX_TOOLWINDOW;
+            if wanted != cur {
+                SetWindowLongPtrW(hwnd, GWL_EXSTYLE, wanted);
+            }
+        }
+    }
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn FindWindowW(class: *const u16, title: *const u16) -> isize;
+        fn GetTopWindow(h: isize) -> isize;
+        fn GetWindow(h: isize, cmd: u32) -> isize;
+        fn GetForegroundWindow() -> isize;
+        fn GetClassNameW(h: isize, buf: *mut u16, max: i32) -> i32;
+        fn IsWindowVisible(h: isize) -> i32;
+        fn GetWindowLongW(h: isize, index: i32) -> i32;
+    }
+
+    fn class_of(h: isize) -> String {
+        let mut buf = [0u16; 64];
+        let n = unsafe { GetClassNameW(h, buf.as_mut_ptr(), buf.len() as i32) };
+        String::from_utf16_lossy(&buf[..n.max(0) as usize])
+    }
+
+    /// True while the desktop itself has the focus ("show desktop").
+    pub fn desktop_focused() -> bool {
+        let fg = unsafe { GetForegroundWindow() };
+        fg != 0 && matches!(class_of(fg).as_str(), "Progman" | "WorkerW")
+    }
+
+    /// True once a real app window has the focus: visible, not a utility
+    /// window, not part of the shell, and not us.
+    pub fn app_focused(our: isize) -> bool {
+        unsafe {
+            let fg = GetForegroundWindow();
+            if fg == 0 || fg == our || IsWindowVisible(fg) == 0 {
+                return false;
+            }
+            if GetWindowLongW(fg, GWL_EXSTYLE) & WS_EX_TOOLWINDOW as i32 != 0 {
+                return false;
+            }
+            let class = class_of(fg);
+            !(class.starts_with("Shell_")
+                || class.contains("Xaml")
+                || class.contains("Search")
+                || matches!(class.as_str(), "Progman" | "WorkerW" | "Windows.UI.Core.CoreWindow"))
+        }
+    }
+
+    /// Whether the desktop window has been lifted above us, as "show
+    /// desktop" does to everything.
+    pub fn desktop_above(our: isize) -> bool {
+        const GW_HWNDNEXT: u32 = 2;
+        unsafe {
+            let desktop = FindWindowW(
+                "Progman\0".encode_utf16().collect::<Vec<_>>().as_ptr(),
+                std::ptr::null(),
+            );
+            let mut cur = GetTopWindow(0);
+            while cur != 0 {
+                if cur == our {
+                    return false;
+                }
+                if cur == desktop {
+                    return true;
+                }
+                cur = GetWindow(cur, GW_HWNDNEXT);
+            }
+        }
+        false
+    }
+
+    /// Temporarily floats the window above everything (used to show an
+    /// alert), or returns it to normal ordering.
+    pub fn set_topmost(hwnd: isize, on: bool) {
+        const HWND_TOPMOST: isize = -1;
+        const HWND_NOTOPMOST: isize = -2;
+        unsafe {
+            SetWindowPos(
+                hwnd,
+                if on { HWND_TOPMOST } else { HWND_NOTOPMOST },
+                0,
+                0,
+                0,
+                0,
+                SWP_FLAGS,
+            );
+        }
+    }
+
+    /// The window that had the keyboard before the shortcut took it.
+    static PREVIOUS_FOCUS: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+
+    #[link(name = "user32")]
+    extern "system" {
+        #[link_name = "GetForegroundWindow"]
+        fn focused_window() -> isize;
+        #[link_name = "SetForegroundWindow"]
+        fn focus_window(hwnd: isize) -> i32;
+    }
+
+    /// Call just before taking the keyboard.
+    pub fn remember_focus(ours: isize) {
+        let current = unsafe { focused_window() };
+        if current != 0 && current != ours {
+            PREVIOUS_FOCUS.store(current, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    /// Gives the keyboard back when the notch closes, unless the user has
+    /// already moved to something else.
+    pub fn return_focus(ours: isize) {
+        let previous = PREVIOUS_FOCUS.swap(0, std::sync::atomic::Ordering::SeqCst);
+        if previous != 0 && unsafe { focused_window() } == ours {
+            unsafe {
+                focus_window(previous);
+            }
+        }
+    }
+
     /// Raised when the island is expanded so the panel is usable; sunk to
     /// the desktop layer otherwise (classic desktop-widget behavior).
     pub fn set_z_order(hwnd: isize, to_bottom: bool) {
@@ -74,16 +200,10 @@ pub mod z_order {
         }
     }
 
-    /// Whether a *fullscreen app* covers the notch point right now.
-    ///
-    /// Two authoritative signals, OR-ed: the app the user is working in
-    /// (foreground window), or any fullscreen window above us in the
-    /// z-order (a maximized app behind a small floating window). A
-    /// candidate counts only if it is a real, painted, fullscreen app —
-    /// invisible fullscreen overlays, palettes, cloaked shell windows
-    /// and the wallpaper itself never count.
-    pub fn point_covered_by_other(x: i32, y: i32, our: isize) -> bool {
+    /// Whether any app window sits over this point, above the notch.
+    pub fn window_above(x: i32, y: i32, our: isize) -> bool {
         #[repr(C)]
+        #[derive(Default)]
         struct Rect {
             left: i32,
             top: i32,
@@ -91,24 +211,13 @@ pub mod z_order {
             bottom: i32,
         }
 
-        const GWL_EXSTYLE: i32 = -20;
-        const WS_EX_TRANSPARENT: i32 = 0x20;
-        const WS_EX_TOOLWINDOW: isize = 0x80;
-        const GW_HWNDNEXT: u32 = 2;
-        const SM_CXSCREEN: i32 = 0;
-        const SM_CYSCREEN: i32 = 1;
-        const DWMWA_CLOAKED: u32 = 14;
-
         #[link(name = "user32")]
         extern "system" {
-            fn GetForegroundWindow() -> isize;
             fn GetTopWindow(h: isize) -> isize;
             fn GetWindow(h: isize, cmd: u32) -> isize;
             fn IsWindowVisible(h: isize) -> i32;
             fn IsIconic(h: isize) -> i32;
-            fn GetWindowLongW(h: isize, index: i32) -> i32;
             fn GetWindowRect(h: isize, rect: *mut Rect) -> i32;
-            fn GetSystemMetrics(index: i32) -> i32;
             fn GetClassNameW(h: isize, buf: *mut u16, max: i32) -> i32;
         }
 
@@ -117,83 +226,50 @@ pub mod z_order {
             fn DwmGetWindowAttribute(h: isize, attr: u32, val: *mut u32, size: u32) -> i32;
         }
 
-        // The desktop itself is never "an app covering the notch".
-        unsafe fn is_shell_wallpaper(h: isize) -> bool {
-            let mut buf = [0u16; 16];
-            let n = GetClassNameW(h, buf.as_mut_ptr(), buf.len() as i32);
-            if n <= 0 {
+        const GW_HWNDNEXT: u32 = 2;
+        const TRANSPARENT: isize = 0x20;
+        const CLOAKED: u32 = 14;
+
+        let covers = |h: isize| unsafe {
+            if IsWindowVisible(h) == 0 || IsIconic(h) != 0 {
                 return false;
             }
-            let name = String::from_utf16_lossy(&buf[..n as usize]);
-            name == "Progman" || name == "WorkerW"
-        }
-
-        // Cloaked windows paint nothing (compositor ground truth):
-        // Widgets board when closed, suspended UWP frames, etc.
-        unsafe fn is_cloaked(h: isize) -> bool {
-            let mut v: u32 = 0;
-            let ok = DwmGetWindowAttribute(h, DWMWA_CLOAKED, &mut v, 4);
-            ok == 0 && v != 0
-        }
-
-        // A real, interactable app window — not an overlay, palette,
-        // ghost or the wallpaper.
-        unsafe fn is_app_window(h: isize) -> bool {
-            IsWindowVisible(h) != 0
-                && IsIconic(h) == 0
-                && (GetWindowLongW(h, GWL_EXSTYLE) & WS_EX_TRANSPARENT) == 0
-                && (GetWindowLongW(h, GWL_EXSTYLE) & WS_EX_TOOLWINDOW as i32) == 0
-                && !is_shell_wallpaper(h)
-                && !is_cloaked(h)
-        }
-
-        unsafe fn window_rect(h: isize) -> Option<Rect> {
-            let mut r = Rect {
-                left: 0,
-                top: 0,
-                right: 0,
-                bottom: 0,
-            };
-            (GetWindowRect(h, &mut r) != 0).then_some(r)
-        }
+            // Click-through windows are not in the way, nor are utility
+            // overlays (NVIDIA's covers the whole screen, invisibly).
+            if GetWindowLongPtrW(h, GWL_EXSTYLE) & (TRANSPARENT | WS_EX_TOOLWINDOW) != 0 {
+                return false;
+            }
+            let mut r = Rect::default();
+            if GetWindowRect(h, &mut r) == 0
+                || x < r.left
+                || x >= r.right
+                || y < r.top
+                || y >= r.bottom
+            {
+                return false;
+            }
+            let mut cloaked = 0u32;
+            if DwmGetWindowAttribute(h, CLOAKED, &mut cloaked, 4) == 0 && cloaked != 0 {
+                return false;
+            }
+            let mut class = [0u16; 16];
+            let n = GetClassNameW(h, class.as_mut_ptr(), class.len() as i32).max(0);
+            !matches!(
+                String::from_utf16_lossy(&class[..n as usize]).as_str(),
+                "Progman" | "WorkerW"
+            )
+        };
 
         unsafe {
-            // The notch lives top-center of the primary monitor, so a
-            // covering *fullscreen* app is one whose rect contains the
-            // whole screen. (Maximized windows overshoot by the border
-            // size, which containment absorbs naturally.)
-            let sw = GetSystemMetrics(SM_CXSCREEN);
-            let sh = GetSystemMetrics(SM_CYSCREEN);
-            let covers = |h: isize| {
-                is_app_window(h)
-                    && window_rect(h).is_some_and(|r| {
-                        x >= r.left
-                            && x < r.right
-                            && y >= r.top
-                            && y < r.bottom
-                            && r.left <= 0
-                            && r.top <= 0
-                            && r.right >= sw
-                            && r.bottom >= sh
-                    })
-            };
-
-            let fg = GetForegroundWindow();
-            if fg != 0 && fg != our && covers(fg) {
-                return true;
-            }
             let mut cur = GetTopWindow(0);
-            while cur != 0 {
-                if cur == our {
-                    return false;
-                }
+            while cur != 0 && cur != our {
                 if covers(cur) {
                     return true;
                 }
                 cur = GetWindow(cur, GW_HWNDNEXT);
             }
-            false
         }
+        false
     }
 }
 

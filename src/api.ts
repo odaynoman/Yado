@@ -1,5 +1,20 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { AppCount, Stats, Task, TaskFilter, WidgetConfig } from "./types";
+import type {
+  AgentSession,
+  ClaudeLimits,
+  AgentUsage,
+  Alert,
+  AppCount,
+  Clip,
+  FileInfo,
+  MediaSnapshot,
+  Prefs,
+  Stats,
+  SystemStats,
+  Task,
+  TaskFilter,
+  WidgetConfig,
+} from "./types";
 
 export interface AddTaskInput {
   title: string;
@@ -66,7 +81,6 @@ export const api = {
     invoke<string>("start_file_drag", { paths }),
 
   getAppIcon: (app: string) => invoke<string | null>("get_app_icon", { app }),
-  notifyFocusDone: (title: string) => invoke("notify_focus_done", { title }),
   autostartEnabled: () => invoke<boolean>("autostart_enabled"),
   autostartSet: (enable: boolean) => invoke("autostart_set", { enable }),
 
@@ -75,4 +89,34 @@ export const api = {
   mediaNext: () => invoke("media_next"),
   mediaPrev: () => invoke("media_prev"),
   mediaSeek: (positionSec: number) => invoke("media_seek", { positionSec }),
+  mediaSnapshot: () => invoke<MediaSnapshot>("media_snapshot"),
+
+  clipList: () => invoke<Clip[]>("clip_list"),
+  clipCopy: (id: number) => invoke("clip_copy", { id }),
+  clipPin: (id: number, pinned: boolean) => invoke("clip_pin", { id, pinned }),
+  clipDelete: (id: number) => invoke("clip_delete", { id }),
+  clipClear: () => invoke("clip_clear"),
+
+  fileInfo: (paths: string[]) => invoke<FileInfo[]>("file_info", { paths }),
+  fileThumb: (path: string) => invoke<string | null>("file_thumb", { path }),
+  openPath: (path: string) => invoke("open_path", { path }),
+  systemStats: () => invoke<SystemStats>("system_stats"),
+  zipFiles: (paths: string[]) => invoke<string>("zip_files", { paths }),
+  copyFiles: (paths: string[]) => invoke("copy_files", { paths }),
+
+  getPrefs: () => invoke<Prefs>("get_prefs"),
+  setPrefs: (prefs: Prefs) => invoke("set_prefs", { prefs }),
+  testSound: () => invoke("test_sound"),
+  /** `seconds: null` disarms. The backend owns the deadline. */
+  timerArm: (kind: string, title: string, seconds: number | null) =>
+    invoke("timer_arm", { kind, title, seconds }),
+  setStayAwake: (on: boolean) => invoke("set_stay_awake", { on }),
+
+  alertHistory: () => invoke<Alert[]>("alert_history"),
+  alertHistoryClear: () => invoke("alert_history_clear"),
+
+  agentsLive: () => invoke<AgentSession[]>("agents_live"),
+  claudeLimits: () => invoke<ClaudeLimits>("claude_limits"),
+  focusAgent: (tool: string, pid: number | null) => invoke<boolean>("focus_agent", { tool, pid }),
+  agentsUsage: () => invoke<AgentUsage>("agents_usage"),
 };

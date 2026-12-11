@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Yado Notch",
-  "version": "0.2.4",
+  "version": "0.2.6",
   "identifier": "com.yado.notch",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -14,7 +14,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Activity Widget",
+        "title": "Yado Notch",
         "url": "index.html",
         "width": 560,
         "height": 448,
@@ -40,6 +40,23 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "publisher": "Yado",
+    "copyright": "Copyright © 2026 Yado",
+    "category": "Utility",
+    "shortDescription": "A notch for Windows: files, clipboard, music, timer and coding-agent usage.",
+    "longDescription": "Yado Notch is a small island at the top of your screen. It holds files you drag onto it, remembers what you copied, controls your music, runs a focus timer, keeps your tasks, and shows what your coding agents are doing. Everything stays on your PC.",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "installer/header.bmp",
+        "sidebarImage": "installer/sidebar.bmp",
+        "displayLanguageSelector": false
+      },
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      }
+    }
   }
 }

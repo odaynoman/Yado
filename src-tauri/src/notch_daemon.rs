@@ -19,11 +19,11 @@ use crate::windows::{self, PILL_SIZE};
 
 /// Hover dwell before the pill expands.
 const OPEN_DWELL: Duration = Duration::from_millis(180);
-/// Dwell before the top strip expands while a fullscreen app covers the
-/// notch. Deliberately longer: a cursor crossing those pixels is usually
-/// aiming at the app's own top UI (tab bars live there), while opening
-/// the notch means parking.
-const COVERED_DWELL: Duration = Duration::from_millis(600);
+/// How long the pointer must rest against the screen edge to open the
+/// notch while a window is over it.
+const PUSH_DWELL: Duration = Duration::from_millis(350);
+/// Sideways travel (physical px) that still counts as resting.
+const PUSH_SLACK: i32 = 6;
 /// Grace period after the cursor leaves before the panel collapses.
 const CLOSE_GRACE: Duration = Duration::from_millis(400);
 const POLL_INTERVAL: Duration = Duration::from_millis(50);
@@ -43,6 +43,88 @@ impl Stage {
             Stage::Expanded => "expanded",
         }
     }
+}
+
+/// Opening the notch from under another window, the way an auto-hidden
+/// taskbar opens: the pointer pushed against the screen edge and held
+/// still. Those pixels belong to the app (browser tabs live there), so
+/// passing through or clicking must never open anything. Dragging a file
+/// up there does open it, so it can be dropped in.
+#[derive(Default)]
+struct EdgePush {
+    resting: Option<(Instant, i32)>,
+    near: bool,
+    /// The button was already down on arrival: something is being dragged.
+    dragging_in: bool,
+    /// A click or a window move happened here; wait until the pointer
+    /// has left.
+    spent: bool,
+}
+
+/// One poll of the pointer.
+#[derive(Clone, Copy)]
+struct Pointer {
+    /// Around the notch.
+    near: bool,
+    /// On the top rows, in the middle.
+    on_edge: bool,
+    x: i32,
+    button: bool,
+    /// A window is being moved or resized (e.g. towards Snap Layouts).
+    moving_window: bool,
+}
+
+impl EdgePush {
+    /// Returns true when the notch should open.
+    fn update(&mut self, p: Pointer, now: Instant) -> bool {
+        if !p.near {
+            *self = Self::default();
+            return false;
+        }
+        if !self.near {
+            self.near = true;
+            self.dragging_in = p.button;
+        }
+        if !p.button {
+            self.dragging_in = false;
+        } else if p.moving_window || !self.dragging_in {
+            self.spent = true;
+        }
+        if self.spent || !p.on_edge {
+            self.resting = None;
+            return false;
+        }
+        match self.resting {
+            Some((since, at)) if (p.x - at).abs() <= PUSH_SLACK => {
+                now.duration_since(since) >= PUSH_DWELL
+            }
+            _ => {
+                self.resting = Some((now, p.x));
+                false
+            }
+        }
+    }
+}
+
+/// Whether the foreground app is in a window move or resize drag.
+#[cfg(windows)]
+fn moving_a_window() -> bool {
+    #[repr(C)]
+    struct GuiThreadInfo {
+        size: u32,
+        flags: u32,
+        windows: [isize; 6],
+        caret: [i32; 4],
+    }
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetGUIThreadInfo(thread: u32, info: *mut GuiThreadInfo) -> i32;
+    }
+    const IN_MOVE_SIZE: u32 = 0x2;
+    let mut info: GuiThreadInfo = unsafe { std::mem::zeroed() };
+    info.size = std::mem::size_of::<GuiThreadInfo>() as u32;
+    // Thread 0 means whichever thread has the foreground window.
+    unsafe { GetGUIThreadInfo(0, &mut info) != 0 && info.flags & IN_MOVE_SIZE != 0 }
 }
 
 /// State shared between the daemon, Tauri commands and the tray menu.
@@ -178,6 +260,8 @@ pub fn spawn(app: AppHandle, shared: SharedHandle) {
 #[cfg(windows)]
 fn spawn_windows(app: AppHandle, shared: SharedHandle) {
     const VK_LBUTTON: i32 = 0x01;
+    const VK_RBUTTON: i32 = 0x02;
+    const VK_MBUTTON: i32 = 0x04;
 
     #[link(name = "user32")]
     extern "system" {
@@ -191,6 +275,9 @@ fn spawn_windows(app: AppHandle, shared: SharedHandle) {
         let mut block_since: Option<Instant> = None;
         let mut ignore = true;
         let mut prev_left_down = false;
+        let mut push = EdgePush::default();
+        // Lifted above the desktop layer while the desktop is shown.
+        let mut lifted = false;
 
         loop {
             std::thread::sleep(POLL_INTERVAL);
@@ -243,16 +330,17 @@ fn spawn_windows(app: AppHandle, shared: SharedHandle) {
                 h: pill.h + hover_margin,
             };
             let over_hover_zone = contains(&hover_zone, cx, cy);
+            // Any app window over this spot, not only a fullscreen one.
             let covered =
-                over_pill && windows::z_order::point_covered_by_other(cx, cy, our_hwnd);
+                over_hover_zone && windows::z_order::window_above(cx, cy, our_hwnd);
             let band_w = (150.0_f64 * scale).round() as i32;
-            let band_h = (10.0_f64 * scale).round() as i32;
             let band_x = pill.x + (pill.w - band_w) / 2;
-            let in_band = over_pill
-                && cx >= band_x
-                && cx < band_x + band_w
-                && cy >= pill.y
-                && cy < pill.y + band_h;
+            // The top two rows: only reached by pushing against the edge.
+            let on_edge = cx >= band_x && cx < band_x + band_w && cy >= pill.y && cy < pill.y + 2;
+            // Pressed now, or clicked since the last poll.
+            let button = [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON]
+                .iter()
+                .any(|&key| unsafe { GetAsyncKeyState(key) } != 0);
 
             // Global left-click edge: pressing outside the expanded island
             // dismisses it (same contract as the pill), routed through the
@@ -294,14 +382,24 @@ fn spawn_windows(app: AppHandle, shared: SharedHandle) {
             let mut next = stage;
             match stage {
                 Stage::Compact => {
-                    // Dual zones: exposed pill = full area; covered pill =
-                    // small top-center strip only, so we never hijack the
-                    // app's own top area.
-                    let trigger = if covered { in_band } else { over_hover_zone };
-                    let dwell = if covered { COVERED_DWELL } else { OPEN_DWELL };
-                    if trigger && !block {
+                    let pointer = Pointer {
+                        near: over_hover_zone,
+                        on_edge,
+                        x: cx,
+                        button,
+                        moving_window: button && over_hover_zone && moving_a_window(),
+                    };
+                    let pushed = push.update(pointer, Instant::now());
+                    if covered {
+                        // A window is on top: only a deliberate edge push.
+                        dwell_since = None;
+                        if pushed && !block {
+                            next = Stage::Expanded;
+                        }
+                    } else if over_hover_zone && !block {
+                        // Nothing in the way: plain hover.
                         let since = *dwell_since.get_or_insert(Instant::now());
-                        if since.elapsed() >= dwell {
+                        if since.elapsed() >= OPEN_DWELL {
                             next = Stage::Expanded;
                         }
                     } else {
@@ -334,9 +432,8 @@ fn spawn_windows(app: AppHandle, shared: SharedHandle) {
             }
 
             // Click-through: only the visible island receives the pointer.
-            // A covered pill stays click-through so clicks reach the
-            // fullscreen app beneath (its tab bar lives under these very
-            // pixels); the strip still expands by hover position.
+            // A covered pill stays click-through so clicks reach the app
+            // beneath (its tab bar lives under these very pixels).
             let want_ignore = if next == Stage::Expanded {
                 !over_island
             } else {
@@ -347,6 +444,110 @@ fn spawn_windows(app: AppHandle, shared: SharedHandle) {
             {
                 ignore = want_ignore;
             }
+            #[cfg(windows)]
+            windows::z_order::ensure_tool_window(our_hwnd);
+
+            // "Show desktop" lifts the desktop over every window, ours
+            // included. Rise just above it, and sink again once a real
+            // app takes the focus.
+            #[cfg(windows)]
+            if stage == Stage::Compact && next == Stage::Compact {
+                use windows::z_order;
+                if !lifted && z_order::desktop_focused() && z_order::desktop_above(our_hwnd) {
+                    z_order::set_z_order(our_hwnd, false);
+                    lifted = true;
+                } else if lifted && z_order::app_focused(our_hwnd) {
+                    z_order::set_z_order(our_hwnd, true);
+                    lifted = false;
+                }
+            } else {
+                lifted = false;
+            }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Feeds one poll every 50 ms and reports whether the notch opened.
+    fn run(push: &mut EdgePush, start: Instant, steps: &[Pointer]) -> bool {
+        steps
+            .iter()
+            .enumerate()
+            .any(|(i, &p)| push.update(p, start + POLL_INTERVAL * i as u32))
+    }
+
+    const AWAY: Pointer = Pointer {
+        near: false,
+        on_edge: false,
+        x: 0,
+        button: false,
+        moving_window: false,
+    };
+    const TAB: Pointer = Pointer {
+        near: true,
+        x: 500,
+        ..AWAY
+    };
+    const EDGE: Pointer = Pointer {
+        on_edge: true,
+        ..TAB
+    };
+    const CLICK: Pointer = Pointer {
+        button: true,
+        ..EDGE
+    };
+
+    #[test]
+    fn resting_on_a_tab_never_opens() {
+        assert!(!run(&mut EdgePush::default(), Instant::now(), &[TAB; 40]));
+    }
+
+    #[test]
+    fn pushing_against_the_edge_and_holding_opens() {
+        assert!(run(&mut EdgePush::default(), Instant::now(), &[EDGE; 10]));
+        // A brief touch is not enough.
+        assert!(!run(&mut EdgePush::default(), Instant::now(), &[EDGE; 5]));
+    }
+
+    #[test]
+    fn a_click_cancels_until_the_pointer_leaves() {
+        let mut push = EdgePush::default();
+        let start = Instant::now();
+        let mut steps = vec![EDGE, EDGE, CLICK];
+        steps.extend([TAB; 3]);
+        steps.extend([EDGE; 20]);
+        assert!(!run(&mut push, start, &steps));
+        assert!(!run(&mut push, start, &[AWAY]));
+        assert!(run(&mut push, start, &[EDGE; 10]));
+    }
+
+    #[test]
+    fn dragging_a_file_to_the_edge_opens() {
+        let mut steps = vec![Pointer { button: true, ..TAB }];
+        steps.extend([CLICK; 10]);
+        assert!(run(&mut EdgePush::default(), Instant::now(), &steps));
+    }
+
+    #[test]
+    fn moving_a_window_to_the_edge_does_not_open() {
+        let moving = Pointer {
+            moving_window: true,
+            ..CLICK
+        };
+        assert!(!run(&mut EdgePush::default(), Instant::now(), &[moving; 20]));
+    }
+
+    #[test]
+    fn sliding_along_the_edge_does_not_open() {
+        let steps: Vec<_> = (0..30)
+            .map(|i| Pointer {
+                x: 400 + i * 12,
+                ..EDGE
+            })
+            .collect();
+        assert!(!run(&mut EdgePush::default(), Instant::now(), &steps));
+    }
 }

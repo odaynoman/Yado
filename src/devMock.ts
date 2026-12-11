@@ -1,0 +1,214 @@
+//! Fake backend so the UI can be developed in a normal browser.
+//! Only imported in dev builds when Tauri is absent.
+
+import { emit } from "@tauri-apps/api/event";
+import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
+import { dateKey } from "./util";
+
+let installed = false;
+
+function cover(): string {
+  const c = document.createElement("canvas");
+  c.width = c.height = 96;
+  const g = c.getContext("2d")!;
+  const fill = g.createLinearGradient(0, 0, 96, 96);
+  fill.addColorStop(0, "#e8643c");
+  fill.addColorStop(1, "#5b2a86");
+  g.fillStyle = fill;
+  g.fillRect(0, 0, 96, 96);
+  return c.toDataURL();
+}
+
+export async function install(): Promise<void> {
+  installed = true;
+  const now = Math.floor(Date.now() / 1000);
+  const day = (offset: number): string => dateKey(new Date(Date.now() + offset * 86_400_000));
+  const tasks = [
+    { id: 1, title: "Review the release build", due_date: dateKey(), duration_min: 25 },
+    { id: 2, title: "Reply to Sam about the logo", due_date: dateKey(), duration_min: null },
+    { id: 3, title: "Plan next sprint", due_date: null, duration_min: 45 },
+    { id: 4, title: "Sent the invoice", due_date: day(0), duration_min: null, done_ts: now - 60 },
+    { id: 5, title: "Fixed the build", due_date: day(-1), duration_min: null, done_ts: now - 86_400 },
+    { id: 6, title: "Booked flights early", due_date: day(1), duration_min: null, done_ts: now - 30 },
+    { id: 7, title: "Call the bank", due_date: day(1), duration_min: null },
+  ].map((t) => ({
+    notes: null,
+    created_ts: now,
+    ...t,
+    done_ts: "done_ts" in t ? (t.done_ts as number) : null,
+    done: "done_ts" in t,
+  }));
+  let clips = [
+    { id: 1, kind: "link", content: "https://github.com/tauri-apps/tauri/releases", pinned: false },
+    { id: 2, kind: "color", content: "#ff9f0a", pinned: false },
+    { id: 3, kind: "text", content: "Meeting moved to Thursday at 14:00, same room.", pinned: true },
+    { id: 4, kind: "files", content: "C:\\Users\\me\\Desktop\\invoice.pdf", pinned: false },
+    { id: 5, kind: "text", content: "npm run tauri build", pinned: false },
+    { id: 6, kind: "color", content: "#3b7bff", pinned: false },
+  ].map((c, i) => ({ ...c, ts: now - i * 400 }));
+
+  mockWindows("main");
+  mockIPC(
+    (cmd, payload) => {
+      const args = (payload ?? {}) as Record<string, any>;
+      switch (cmd) {
+        case "list_tasks":
+          return tasks.map((t) => ({ ...t }));
+        case "set_task_done": {
+          const t = tasks.find((x) => x.id === args.id);
+          if (t) {
+            t.done = args.done;
+            t.done_ts = args.done ? Math.floor(Date.now() / 1000) : null;
+          }
+          return null;
+        }
+        case "clip_list":
+          return [...clips].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.ts - a.ts);
+        case "clip_delete":
+          clips = clips.filter((c) => c.id !== args.id);
+          return null;
+        case "clip_pin":
+          clips = clips.map((c) => (c.id === args.id ? { ...c, pinned: args.pinned } : c));
+          return null;
+        case "file_info":
+          return (args.paths as string[]).map((path, i) => ({
+            path,
+            exists: true,
+            isDir: !path.includes("."),
+            size: 48_000 * (i + 1) ** 3,
+          }));
+        case "file_thumb":
+          return null;
+        case "system_stats":
+          return { cpu: 14, memory: 58, battery: 82, charging: false };
+        case "media_snapshot":
+          return {
+            info: {
+              title: "Midnight City",
+              artist: "M83",
+              app: "Spotify",
+              playing: true,
+              positionSec: 71,
+              durationSec: 244,
+            },
+            art: cover(),
+          };
+        case "get_stats":
+          return {
+            today: 42,
+            total: 1830,
+            streak: 12,
+            top_apps: [],
+            heatmap: Array.from({ length: 54 }, (_, i) => {
+              const d = new Date();
+              d.setDate(d.getDate() - i);
+              return { date: dateKey(d), count: (i * 7) % 23 };
+            }),
+          };
+        case "recent_apps":
+          return [
+            { app: "code.exe", count: 210 },
+            { app: "chrome.exe", count: 160 },
+            { app: "spotify.exe", count: 40 },
+          ];
+        case "get_config":
+          return { mode: "all", apps: [], watch_folders: null };
+        case "autostart_enabled":
+          return true;
+        case "get_app_icon":
+          return null;
+        case "alert_history":
+          return [
+            { kind: "agentDone", title: "Claude finished", detail: "Fix the checkout flow · 4m 12s", ts: now - 180 },
+            { kind: "agentWaiting", title: "Claude needs you", detail: "Write migration", ts: now - 900 },
+            { kind: "download", title: "report.pdf", detail: "Downloaded", ts: now - 4000 },
+            { kind: "timer", title: "Focus complete", detail: "Time for a break", ts: now - 9000 },
+          ];
+        case "get_prefs":
+          return {
+            soundTimer: true,
+            soundAgent: true,
+            soundDownload: true,
+            peek: true,
+            agentAlerts: true,
+            cursorAlerts: false,
+            agentMinSecs: 20,
+          };
+        case "claude_limits":
+          // Add ?live to the address to preview real limits.
+          return location.search.includes("live")
+            ? {
+                status: "ok",
+                windows: [
+                  { label: "Current session", usedPercent: 73, resets: "3pm" },
+                  { label: "Current week (all models)", usedPercent: 7, resets: "Dec 17 at 3am" },
+                  { label: "Current week (Opus)", usedPercent: 92, resets: "Dec 17 at 3am" },
+                ],
+              }
+            : { status: "signedOut", windows: [] };
+        case "focus_agent":
+          return true;
+        case "agents_live": {
+          const ms = Date.now();
+          return [
+            { id: "a", tool: "claude", title: "Fix the checkout flow", project: "shop", status: "running", since: ms - 192_000 },
+            { id: "b", tool: "codex", title: "api", project: "api", status: "waiting", since: ms - 41_000 },
+            { id: "c", tool: "opencode", title: "Write migration for orders table", project: "api", status: "idle", since: ms - 1_500_000 },
+            { id: "d", tool: "cursor", title: "landing", project: "landing", status: "idle", since: ms - 7_300_000 },
+          ];
+        }
+        case "agents_usage": {
+          const hour = now - (now % 3600);
+          const series = (scale: number, cost: number) =>
+            Array.from({ length: 7 }, (_, i) => ({
+              hour: hour - i * 86_400,
+              input: scale * (((i * 5) % 7) + 1) * 900,
+              output: scale * (((i * 3) % 7) + 1) * 700,
+              cacheRead: scale * (((i * 5) % 7) + 1) * 21_000,
+              cacheWrite: scale * 4_000,
+              cost,
+            }));
+          return {
+            tools: [
+              { tool: "claude", hours: series(40, 0) },
+              { tool: "codex", hours: series(9, 0) },
+              { tool: "opencode", hours: series(18, 0.42) },
+            ],
+            cursor: { lastUsed: Date.now() - 10 * 86_400_000, week: 0, month: 1240 },
+            antigravityLastUsed: Date.now() - 137 * 86_400_000,
+            installed: ["claude", "codex", "opencode", "cursor", "antigravity"],
+            codexLimits: [
+              { windowMinutes: 300, usedPercent: 38, resetsAt: now + 6600 },
+              { windowMinutes: 10080, usedPercent: 71, resetsAt: now + 300_000 },
+            ],
+          };
+        }
+        case "expand_now":
+          void emit("notch://stage", { stage: "expanded" });
+          return null;
+        case "collapse_now":
+          void emit("notch://stage", { stage: "compact" });
+          return null;
+        default:
+          return null;
+      }
+    },
+    { shouldMockEvents: true },
+  );
+  if (!localStorage.getItem("yado.tray")) {
+    localStorage.setItem(
+      "yado.tray",
+      JSON.stringify([
+        "C:\\Users\\me\\Desktop\\Keynote deck.pdf",
+        "C:\\Users\\me\\Pictures\\lake.jpg",
+        "C:\\Users\\me\\Documents\\Archive",
+        "C:\\Users\\me\\Desktop\\notes.md",
+      ]),
+    );
+  }
+}
+
+/** Opens the island so there is something to look at. */
+export function demo(): void {
+  if (installed) void emit("notch://stage", { stage: "expanded" });
+}

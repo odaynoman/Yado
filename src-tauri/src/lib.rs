@@ -3,12 +3,19 @@
 //! Stage transitions live in [`notch_daemon`]; this module only mutates
 //! [`notch_daemon::Shared`] and asks it to apply.
 
+mod agents;
+mod claude_usage;
+mod jump;
 mod app_icons;
+mod clipboard;
 mod commands;
 mod db;
+mod files;
 mod media;
 mod notch_daemon;
+mod notify;
 mod sound;
+mod system;
 mod tracker;
 mod windows;
 
@@ -92,6 +99,24 @@ pub fn run() {
             None,
         ))
         .plugin(notification_plugin())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _shortcut, event| {
+                    use tauri_plugin_global_shortcut::ShortcutState;
+                    if event.state() != ShortcutState::Pressed {
+                        return;
+                    }
+                    if let Some(win) = app.get_webview_window("main") {
+                        #[cfg(windows)]
+                        if let Ok(hwnd) = win.hwnd() {
+                            windows::z_order::remember_focus(hwnd.0 as isize);
+                        }
+                        let _ = win.set_focus();
+                        let _ = tauri::Emitter::emit(app, "notch://shortcut", ());
+                    }
+                })
+                .build(),
+        )
         .invoke_handler(tauri::generate_handler![
             commands::expand_now,
             commands::collapse_now,
@@ -109,7 +134,19 @@ pub fn run() {
             commands::update_task,
             commands::delete_task,
             commands::get_app_icon,
-            commands::notify_focus_done,
+            notify::get_prefs,
+            notify::set_prefs,
+            notify::test_sound,
+            notify::timer_arm,
+            notify::set_stay_awake,
+            notify::alert_history,
+            notify::alert_history_clear,
+            agents::agents_live,
+            agents::agents_usage,
+            claude_usage::claude_limits,
+            jump::focus_agent,
+            files::zip_files,
+            clipboard::copy_files,
             commands::autostart_enabled,
             commands::autostart_set,
             commands::reveal_path,
@@ -118,7 +155,17 @@ pub fn run() {
             media::media_pause,
             media::media_next,
             media::media_prev,
-            media::media_seek
+            media::media_seek,
+            media::media_snapshot,
+            clipboard::clip_list,
+            clipboard::clip_copy,
+            clipboard::clip_pin,
+            clipboard::clip_delete,
+            clipboard::clip_clear,
+            files::file_info,
+            files::file_thumb,
+            files::open_path,
+            system::system_stats
         ])
         .setup(|app| {
             // Rebrand migration: the first releases stored data under the
@@ -139,9 +186,11 @@ pub fn run() {
             }
             std::fs::create_dir_all(&data_dir).expect("failed to create data dir");
 
-            // Launch at login so the notch is always on (user-disableable
-            // from the settings page).
-            {
+            // Launch at login is switched on once, on the very first run.
+            // After that the settings toggle is the user's call. Dev builds
+            // never touch it (it would point autostart at target/debug).
+            #[cfg(not(debug_assertions))]
+            if !tracker::config_path(&data_dir).exists() {
                 use tauri_plugin_autostart::ManagerExt;
                 if let Err(e) = app.autolaunch().enable() {
                     eprintln!("[autostart] enable failed: {e}");
@@ -151,6 +200,7 @@ pub fn run() {
                 .expect("failed to initialize sqlite database");
             app.manage(db::Db(Mutex::new(conn)));
             app_icons::init(&data_dir);
+            app.manage(notify::PrefsState::load(&data_dir));
 
             let shared: SharedHandle = Arc::new(Mutex::new(notch_daemon::Shared {
                 stage: Stage::Compact,
@@ -163,6 +213,8 @@ pub fn run() {
 
             tracker::spawn_focus_tracker(data_dir.clone());
             tracker::spawn_file_watcher(data_dir.clone());
+            clipboard::spawn(app.handle().clone(), data_dir.join("clip-images"));
+            files::spawn_download_watcher(app.handle().clone());
             #[cfg(windows)]
             {
                 app.manage(media::MediaState::default());
@@ -186,6 +238,16 @@ pub fn run() {
             }
 
             notch_daemon::spawn(app.handle().clone(), shared.clone());
+            notify::spawn(app.handle().clone());
+            agents::spawn(app.handle().clone());
+            {
+                use tauri_plugin_global_shortcut::GlobalShortcutExt;
+                // Another app may own the combination; the notch works
+                // without it.
+                if let Err(e) = app.global_shortcut().register("ctrl+alt+y") {
+                    eprintln!("[shortcut] not registered: {e}");
+                }
+            }
 
             let show_hide =
                 MenuItem::with_id(app, "showhide", "Show / Hide", true, None::<&str>)?;

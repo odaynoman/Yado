@@ -8,6 +8,7 @@
 //! reports "unsupported".
 
 use serde::Serialize;
+use std::sync::Mutex;
 use tauri::State;
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -21,9 +22,31 @@ pub struct MediaInfo {
     pub duration_sec: f64,
 }
 
+/// Last state sent to the UI, so a freshly loaded page can catch up.
+#[derive(Debug, Clone, Serialize)]
+pub struct Snapshot {
+    pub info: Option<MediaInfo>,
+    /// Album art as a data URL.
+    pub art: Option<String>,
+}
+
+static LATEST: Mutex<Snapshot> = Mutex::new(Snapshot {
+    info: None,
+    art: None,
+});
+
+#[tauri::command]
+pub fn media_snapshot() -> Snapshot {
+    LATEST.lock().map(|s| s.clone()).unwrap_or(Snapshot {
+        info: None,
+        art: None,
+    })
+}
+
 #[cfg(windows)]
 mod smtc {
-    use super::MediaInfo;
+    use super::{MediaInfo, LATEST};
+    use base64::Engine as _;
     use std::sync::Mutex;
     use std::time::Duration;
     use tauri::{AppHandle, Emitter, Manager};
@@ -77,7 +100,12 @@ mod smtc {
             if playing {
                 return Some(session);
             }
-            if fallback.is_none() {
+            // Overlays (e.g. the Xbox Game Bar) register idle sessions
+            // with no title; those are not "something you were playing".
+            let titled = await_op(session.TryGetMediaPropertiesAsync())
+                .and_then(|p| p.Title().ok())
+                .is_some_and(|t| !t.is_empty());
+            if titled && fallback.is_none() {
                 fallback = Some(session);
             }
         }
@@ -120,6 +148,32 @@ mod smtc {
         op.ok()?.get().ok()
     }
 
+    /// Reads the session's cover image into a data URL.
+    fn read_art(session: &GlobalSystemMediaTransportControlsSession) -> Option<String> {
+        use windows::Storage::Streams::DataReader;
+
+        let props = await_op(session.TryGetMediaPropertiesAsync())?;
+        let stream = await_op(props.Thumbnail().ok()?.OpenReadAsync())?;
+        let size = u32::try_from(stream.Size().ok()?).ok()?;
+        if size == 0 || size > 5_000_000 {
+            return None;
+        }
+        let reader = DataReader::CreateDataReader(&stream.GetInputStreamAt(0).ok()?).ok()?;
+        reader.LoadAsync(size).ok()?.get().ok()?;
+        let mut bytes = vec![0u8; size as usize];
+        reader.ReadBytes(&mut bytes).ok()?;
+        let mime = stream
+            .ContentType()
+            .map(|s| s.to_string_lossy())
+            .ok()
+            .filter(|s| s.starts_with("image/"))
+            .unwrap_or_else(|| "image/png".into());
+        Some(format!(
+            "data:{mime};base64,{}",
+            base64::engine::general_purpose::STANDARD.encode(bytes)
+        ))
+    }
+
     pub fn spawn(app: AppHandle) {
         std::thread::spawn(move || {
             let manager =
@@ -133,6 +187,11 @@ mod smtc {
                 };
 
             let mut cached: Option<MediaInfo> = None;
+            let mut art_key = String::new();
+            let mut art: Option<String> = None;
+            // Players often publish the cover a moment after the title,
+            // so keep re-reading for a few polls after a track change.
+            let mut art_polls = 0u8;
             loop {
                 std::thread::sleep(POLL_INTERVAL);
 
@@ -142,6 +201,12 @@ mod smtc {
                 let Some(session) = pick_session(&sessions) else {
                     if cached.is_some() {
                         cached = None;
+                        art = None;
+                        art_key.clear();
+                        if let Ok(mut latest) = LATEST.lock() {
+                            latest.info = None;
+                            latest.art = None;
+                        }
                         let _ = app.emit("media://state", Option::<MediaInfo>::None);
                         if let Some(handle) = app.try_state::<MediaHandle>() {
                             *handle.0.lock().unwrap() = None;
@@ -153,6 +218,26 @@ mod smtc {
                 let Some(info) = read_info(&session) else {
                     continue;
                 };
+                let key = format!("{}\u{1}{}\u{1}{}", info.title, info.artist, info.app);
+                if key != art_key {
+                    art_key = key;
+                    art_polls = 4;
+                    art = None;
+                    let _ = app.emit("media://art", Option::<String>::None);
+                }
+                if art_polls > 0 {
+                    art_polls -= 1;
+                    let fresh = read_art(&session);
+                    if fresh.is_some() && fresh != art {
+                        art = fresh;
+                        let _ = app.emit("media://art", art.clone());
+                    }
+                }
+                if let Ok(mut latest) = LATEST.lock() {
+                    latest.info = Some(info.clone());
+                    latest.art = art.clone();
+                }
+
                 // Round the position so the 1 s poll doesn't re-emit constantly.
                 let mut emit_info = info.clone();
                 emit_info.position_sec = (emit_info.position_sec * 10.0).round() / 10.0;

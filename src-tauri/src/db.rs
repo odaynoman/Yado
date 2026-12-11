@@ -25,6 +25,13 @@ CREATE TABLE IF NOT EXISTS tasks (
     created_ts   INTEGER NOT NULL,
     done_ts      INTEGER
 );
+CREATE TABLE IF NOT EXISTS clips (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind    TEXT NOT NULL,
+    content TEXT NOT NULL,
+    pinned  INTEGER NOT NULL DEFAULT 0,
+    ts      INTEGER NOT NULL
+);
 ";
 
 pub fn init(db_path: &Path) -> Result<Connection, rusqlite::Error> {
@@ -41,6 +48,12 @@ fn migrate(conn: &Connection) -> Result<(), rusqlite::Error> {
         .exists([])?;
     if !has_due_date {
         conn.execute_batch("ALTER TABLE tasks ADD COLUMN due_date TEXT;")?;
+    }
+    let has_done_ts: bool = conn
+        .prepare("SELECT 1 FROM pragma_table_info('tasks') WHERE name = 'done_ts'")?
+        .exists([])?;
+    if !has_done_ts {
+        conn.execute_batch("ALTER TABLE tasks ADD COLUMN done_ts INTEGER;")?;
     }
     Ok(())
 }
@@ -126,7 +139,7 @@ pub fn get_stats(conn: &Connection) -> Result<Stats, rusqlite::Error> {
     }
 
     let mut heatmap_stmt = conn.prepare(
-        "SELECT date(ts, 'unixepoch', 'localtime') d, COUNT(*) c FROM events WHERE d >= date('now', 'localtime', '-35 days') GROUP BY d",
+        "SELECT date(ts, 'unixepoch', 'localtime') d, COUNT(*) c FROM events WHERE d >= date('now', 'localtime', '-53 days') GROUP BY d",
     )?;
     let heatmap = heatmap_stmt
         .query_map([], |row| {
@@ -182,6 +195,8 @@ pub struct Task {
     pub duration_min: Option<i64>,
     pub done: bool,
     pub created_ts: i64,
+    /// When it was completed. A finished task belongs to that day only.
+    pub done_ts: Option<i64>,
 }
 
 pub fn add_task(
@@ -204,6 +219,7 @@ pub fn add_task(
         duration_min,
         done: false,
         created_ts: ts,
+        done_ts: None,
     })
 }
 
@@ -216,6 +232,7 @@ fn row_to_task(row: &rusqlite::Row) -> Result<Task, rusqlite::Error> {
         duration_min: row.get(4)?,
         done: row.get::<_, i64>(5)? != 0,
         created_ts: row.get(6)?,
+        done_ts: row.get(7)?,
     })
 }
 
@@ -242,28 +259,28 @@ pub fn list_tasks(
     match (filter, day) {
         ("day", Some(d)) => {
             stmt = conn.prepare(
-                "SELECT id, title, notes, due_date, duration_min, done, created_ts FROM tasks WHERE done = 0 AND due_date = ?1 ORDER BY created_ts DESC LIMIT 100",
+                "SELECT id, title, notes, due_date, duration_min, done, created_ts, done_ts FROM tasks WHERE done = 0 AND due_date = ?1 ORDER BY created_ts DESC LIMIT 100",
             )?;
             return collect_tasks(&mut stmt, [d]);
         }
         ("unscheduled", _) => {
             stmt = conn.prepare(
-                "SELECT id, title, notes, due_date, duration_min, done, created_ts FROM tasks WHERE done = 0 AND due_date IS NULL ORDER BY created_ts DESC LIMIT 100",
+                "SELECT id, title, notes, due_date, duration_min, done, created_ts, done_ts FROM tasks WHERE done = 0 AND due_date IS NULL ORDER BY created_ts DESC LIMIT 100",
             )?;
         }
         ("recent", _) => {
             stmt = conn.prepare(
-                "SELECT id, title, notes, due_date, duration_min, done, created_ts FROM tasks WHERE done = 1 ORDER BY done_ts DESC LIMIT 20",
+                "SELECT id, title, notes, due_date, duration_min, done, created_ts, done_ts FROM tasks WHERE done = 1 ORDER BY done_ts DESC LIMIT 20",
             )?;
         }
         ("all", _) => {
             stmt = conn.prepare(
-                "SELECT id, title, notes, due_date, duration_min, done, created_ts FROM tasks ORDER BY done ASC, (CASE WHEN done = 1 THEN done_ts ELSE created_ts END) DESC LIMIT 200",
+                "SELECT id, title, notes, due_date, duration_min, done, created_ts, done_ts FROM tasks WHERE done = 0 OR done_ts IS NULL OR done_ts >= CAST(strftime('%s','now') AS INTEGER) - 5184000 ORDER BY done ASC, (CASE WHEN done = 1 THEN done_ts ELSE created_ts END) DESC LIMIT 500",
             )?;
         }
         _ => {
             stmt = conn.prepare(
-                "SELECT id, title, notes, due_date, duration_min, done, created_ts FROM tasks WHERE done = 0 ORDER BY (due_date IS NULL), due_date ASC, created_ts DESC LIMIT 100",
+                "SELECT id, title, notes, due_date, duration_min, done, created_ts, done_ts FROM tasks WHERE done = 0 ORDER BY (due_date IS NULL), due_date ASC, created_ts DESC LIMIT 100",
             )?;
         }
     }
@@ -335,4 +352,36 @@ fn chrono_next_minus(date: &str) -> String {
         };
     }
     format!("{y:04}-{m:02}-{d:02}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn completion_time_is_reported_and_cleared_on_reopen() {
+        let dir = std::env::temp_dir().join(format!("yado-db-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("tasks.db");
+        let _ = std::fs::remove_file(&path);
+        let conn = init(&path).unwrap();
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64;
+        let task = add_task(&conn, "a", None, Some("2000-01-01"), None, now).unwrap();
+        let old = add_task(&conn, "long ago", None, None, None, now).unwrap();
+
+        set_task_done(&conn, task.id, true, now).unwrap();
+        set_task_done(&conn, old.id, true, now - 90 * 86_400).unwrap();
+        let all = list_tasks(&conn, "all", None).unwrap();
+        assert_eq!(all.len(), 1, "completions older than 60 days drop out");
+        assert_eq!(all[0].done_ts, Some(now));
+
+        set_task_done(&conn, task.id, false, now).unwrap();
+        let all = list_tasks(&conn, "all", None).unwrap();
+        assert!(all.iter().any(|t| t.id == task.id && t.done_ts.is_none()));
+        drop(conn);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

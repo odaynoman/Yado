@@ -13,18 +13,13 @@ import { setupSettings } from "./settings";
 import { setupPopovers } from "./popovers";
 import { setupTasksPage } from "./tasksPage";
 import { setupAgents } from "./agents";
+import { setupNotes } from "./notes";
 import { refreshTasks } from "./tasksStore";
 import { shelfAdd } from "./shelfStore";
 import { render as renderPill, setLowBattery, showNotice } from "./pill";
 import { $, fmtBytes } from "./util";
 
 const LOW_BATTERY = 20;
-
-function setupNotes(): void {
-  const notes = $<HTMLTextAreaElement>("notes");
-  notes.value = localStorage.getItem("yado.notes") ?? "";
-  notes.addEventListener("input", () => localStorage.setItem("yado.notes", notes.value));
-}
 
 let wasCharging: boolean | null = null;
 

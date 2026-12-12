@@ -23,8 +23,8 @@ pub mod z_order {
     const SW_HIDE: i32 = 0;
     const SW_SHOWNA: i32 = 8;
     const SWP_FLAGS: u32 = 0x0001 | 0x0002 | 0x0010 | 0x0200; // NOSIZE|NOMOVE|NOACTIVATE|NOOWNERZORDER
-    const HWND_TOP: isize = 0;
     const HWND_BOTTOM: isize = 1;
+    const HWND_TOPMOST: isize = -1;
 
     #[link(name = "user32")]
     extern "system" {
@@ -88,12 +88,6 @@ pub mod z_order {
         String::from_utf16_lossy(&buf[..n.max(0) as usize])
     }
 
-    /// True while the desktop itself has the focus ("show desktop").
-    pub fn desktop_focused() -> bool {
-        let fg = unsafe { GetForegroundWindow() };
-        fg != 0 && matches!(class_of(fg).as_str(), "Progman" | "WorkerW")
-    }
-
     /// True once a real app window has the focus: visible, not a utility
     /// window, not part of the shell, and not us.
     pub fn app_focused(our: isize) -> bool {
@@ -134,6 +128,20 @@ pub mod z_order {
             }
         }
         false
+    }
+
+    /// Keeps the notch drawn while the taskbar's corner is hovered, which
+    /// otherwise turns every window into an outline ("peek at desktop").
+    pub fn stay_on_peek(hwnd: isize) {
+        #[link(name = "dwmapi")]
+        extern "system" {
+            fn DwmSetWindowAttribute(h: isize, attr: u32, value: *const i32, size: u32) -> i32;
+        }
+        const DWMWA_EXCLUDED_FROM_PEEK: u32 = 12;
+        let yes: i32 = 1;
+        unsafe {
+            DwmSetWindowAttribute(hwnd, DWMWA_EXCLUDED_FROM_PEEK, &yes, 4);
+        }
     }
 
     /// Temporarily floats the window above everything (used to show an
@@ -190,7 +198,11 @@ pub mod z_order {
         unsafe {
             SetWindowPos(
                 hwnd,
-                if to_bottom { HWND_BOTTOM } else { HWND_TOP },
+                // Windows ignores HWND_TOP from an app that does not have
+                // the focus, which left the raised notch behind other
+                // windows. Topmost is honoured, and going to the bottom
+                // drops it again.
+                if to_bottom { HWND_BOTTOM } else { HWND_TOPMOST },
                 0,
                 0,
                 0,

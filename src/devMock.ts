@@ -140,12 +140,13 @@ export async function install(): Promise<void> {
             ? {
                 status: "ok",
                 windows: [
-                  { label: "Current session", usedPercent: 73, resets: "3pm" },
-                  { label: "Current week (all models)", usedPercent: 7, resets: "Dec 17 at 3am" },
-                  { label: "Current week (Opus)", usedPercent: 92, resets: "Dec 17 at 3am" },
+                  { label: "Session", usedPercent: 73, resetsAt: new Date(Date.now() + 5_400_000).toISOString() },
+                  { label: "Week", usedPercent: 7, resetsAt: new Date(Date.now() + 397_000_000).toISOString() },
+                  { label: "Week (Opus)", usedPercent: 92, resetsAt: new Date(Date.now() + 397_000_000).toISOString() },
                 ],
+                asOf: Date.now() - 120_000,
               }
-            : { status: "signedOut", windows: [] };
+            : { status: "unavailable", windows: [], asOf: 0 };
         case "focus_agent":
           return true;
         case "agents_live": {

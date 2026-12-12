@@ -84,10 +84,12 @@ export interface AgentSession {
   pid: number | null;
 }
 
-/** Claude's plan limits as `claude -p /usage` reports them. */
+/** Claude's plan limits, as its desktop app last fetched them. */
 export interface ClaudeLimits {
-  status: "ok" | "signedOut" | "unavailable";
-  windows: { label: string; usedPercent: number; resets: string | null }[];
+  status: "ok" | "unavailable";
+  windows: { label: string; usedPercent: number; resetsAt: string | null }[];
+  /** Unix ms. */
+  asOf: number;
 }
 
 export interface HourUsage {

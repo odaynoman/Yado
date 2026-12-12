@@ -35,15 +35,16 @@ focus and break timer you set by scrolling a ruler, and a calendar with the day'
 
 ### Agents
 One ring per coding agent you have used in the last 30 days (Claude, Codex, Cursor,
-OpenCode, Antigravity). Each shows how much of the current window you have used and
-when it resets. A ring spins while the agent works and pulses amber when it needs you.
-Click a running session to jump to its window.
+OpenCode, Antigravity), with its limits and when they reset. A ring spins while the
+agent works and pulses amber when it needs you. Click a running session to jump to its
+window.
 
 <img src="docs/img/agents.png" width="520" alt="Agents tab with usage rings">
 
-Plan limits come from the tool itself when it reports them (`claude -p /usage`).
-Otherwise the numbers are estimates, marked `~`, measured against your busiest stretch
-or against caps you set in Settings. Yado Notch never reads credentials or conversation text.
+Claude's numbers are the ones the Claude desktop app last fetched, read from its cache
+on your PC: no sign-in token and no extra network request. Codex's come from Codex.
+Tools that report no limit show when you last used them, and no percentage. Yado Notch
+never reads credentials or conversation text.
 
 ### File tray
 Drag files or folders onto the notch, select one or several, and drag them out again.
@@ -63,8 +64,13 @@ completed it, and the Done view keeps 60 days of history.
 
 <img src="docs/img/tasks.png" width="520" alt="Tasks page">
 
+### Notes
+Several notes with search and pinning, checklists, bullet lists and headings. Type
+`[] ` for a checkbox or `- ` for a bullet. Everything saves as you type.
+
+<img src="docs/img/notes.png" width="520" alt="Notes">
+
 ### Also included
-- **Notes**: a scratchpad that saves as you type.
 - **Alerts**: sounds for finished agents, timers and downloads, each with its own switch.
   The pill briefly rises above other windows, never over fullscreen apps.
 - **Live pill**: while closed it shows the timer, the current track, finished downloads,
@@ -114,7 +120,8 @@ the canvas with CSS, so the window is never resized at runtime.
 src-tauri/src/notch_daemon.rs   state machine, hover, click-through
 src-tauri/src/windows.rs        window order, show-desktop handling
 src-tauri/src/agents.rs         agent sessions and usage
-src-tauri/src/claude_usage.rs   plan limits via `claude -p /usage`
+src-tauri/src/claude_usage.rs   plan limits from the Claude app's cache
+src-tauri/src/autostart.rs      launch at sign-in
 src-tauri/src/media.rs          media controls and album art
 src-tauri/src/clipboard.rs      clipboard history
 src-tauri/src/files.rs          thumbnails, downloads watcher

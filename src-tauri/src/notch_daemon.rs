@@ -453,7 +453,9 @@ fn spawn_windows(app: AppHandle, shared: SharedHandle) {
             #[cfg(windows)]
             if stage == Stage::Compact && next == Stage::Compact {
                 use windows::z_order;
-                if !lifted && z_order::desktop_focused() && z_order::desktop_above(our_hwnd) {
+                // The desktop only climbs above us for "show desktop",
+                // whatever has the focus at that moment.
+                if !lifted && z_order::desktop_above(our_hwnd) {
                     z_order::set_z_order(our_hwnd, false);
                     lifted = true;
                 } else if lifted && z_order::app_focused(our_hwnd) {

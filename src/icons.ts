@@ -4,6 +4,9 @@ const PATHS = {
   tray: '<path d="M4 13l2.500-8h11L20 13v6H4z"/><path d="M4 13h5l1.500 2.500h3L15 13h5"/>',
   clipboard:
     '<rect x="6" y="5" width="12" height="16" rx="2.500"/><path d="M9.500 5V3.500h5V5"/><path d="M9.500 11h5M9.500 15h3.500"/>',
+  checklist: '<rect x="3.500" y="5" width="6" height="6" rx="1.500"/><path d="M4.500 17l2 2 3.500-4M13 8h8M13 17h8"/>',
+  heading: '<path d="M6 5v14M18 5v14M6 12h12"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2.500"/><path d="M15 5.500A2 2 0 0 0 13 4H6a2 2 0 0 0-2 2v7a2 2 0 0 0 1.500 2"/>',
   note: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 13h7M9 17h5"/>',
   tasks: '<path d="M9 7h11M9 12h11M9 17h11"/><path d="M4 7h.01M4 12h.01M4 17h.01"/>',
   settings:

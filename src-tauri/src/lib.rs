@@ -4,6 +4,7 @@
 //! [`notch_daemon::Shared`] and asks it to apply.
 
 mod agents;
+mod autostart;
 mod claude_usage;
 mod jump;
 mod app_icons;
@@ -186,16 +187,9 @@ pub fn run() {
             }
             std::fs::create_dir_all(&data_dir).expect("failed to create data dir");
 
-            // Launch at login is switched on once, on the very first run.
-            // After that the settings toggle is the user's call. Dev builds
-            // never touch it (it would point autostart at target/debug).
+            // Dev builds never touch it (it would point at target/debug).
             #[cfg(not(debug_assertions))]
-            if !tracker::config_path(&data_dir).exists() {
-                use tauri_plugin_autostart::ManagerExt;
-                if let Err(e) = app.autolaunch().enable() {
-                    eprintln!("[autostart] enable failed: {e}");
-                }
-            }
+            autostart::ensure(app.handle(), &data_dir);
             let conn = db::init(&data_dir.join("activities.db"))
                 .expect("failed to initialize sqlite database");
             app.manage(db::Db(Mutex::new(conn)));
@@ -234,6 +228,7 @@ pub fn run() {
                 if let Ok(hwnd) = main.hwnd() {
                     z_order::force_skip_taskbar(hwnd.0 as isize);
                     z_order::set_z_order(hwnd.0 as isize, true);
+                    z_order::stay_on_peek(hwnd.0 as isize);
                 }
             }
 

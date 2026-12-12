@@ -307,10 +307,6 @@ fn claude_sessions(home: &Path, alive: impl Fn(u32) -> bool) -> Vec<Session> {
             if !alive(pid) {
                 return None;
             }
-            // Our own `claude -p /usage` check is not the user's session.
-            if v["cwd"].as_str().unwrap_or("").ends_with(crate::claude_usage::PROBE_DIR) {
-                return None;
-            }
             let project = leaf(v["cwd"].as_str().unwrap_or(""));
             Some(Session {
                 id: v["sessionId"].as_str()?.to_string(),

@@ -204,7 +204,11 @@ pub fn autostart_set(app: AppHandle, enable: bool) -> Result<(), String> {
     } else {
         autostart.disable()
     }
-    .map_err(|e| e.to_string())
+    .map_err(|e| e.to_string())?;
+    if let Ok(data_dir) = app.path().app_data_dir() {
+        crate::autostart::remember(&data_dir, enable);
+    }
+    Ok(())
 }
 
 // ---------- shelf ----------

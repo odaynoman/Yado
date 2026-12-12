@@ -147,7 +147,26 @@
 
           <!-- notes -->
           <section class="panel panel-notes" data-panel="notes">
-            <textarea id="notes" placeholder="Jot something down. It saves as you type." spellcheck="false"></textarea>
+            <aside class="notes-side">
+              <div class="notes-top">
+                <input type="search" id="notes-search" placeholder="Search" autocomplete="off" />
+                <button class="note-btn" id="note-new" title="New note" aria-label="New note"><i data-icon="plus"></i></button>
+              </div>
+              <div id="notes-list"></div>
+            </aside>
+            <div class="note-doc">
+              <div class="note-bar">
+                <button class="note-btn" data-block="todo" title="Checklist" aria-label="Checklist"><i data-icon="checklist"></i></button>
+                <button class="note-btn" data-block="bullet" title="Bulleted list" aria-label="Bulleted list"><i data-icon="tasks"></i></button>
+                <button class="note-btn" data-block="heading" title="Heading" aria-label="Heading"><i data-icon="heading"></i></button>
+                <span class="note-space"></span>
+                <button class="note-btn" id="note-copy" title="Copy note" aria-label="Copy note"><i data-icon="copy"></i></button>
+                <button class="note-btn" id="note-pin" title="Pin to top" aria-label="Pin to top"><i data-icon="pin"></i></button>
+                <button class="note-btn" id="note-delete" title="Delete note" aria-label="Delete note"><i data-icon="trash"></i></button>
+              </div>
+              <div id="note-blocks"></div>
+              <div class="note-foot" id="note-foot"></div>
+            </div>
           </section>
         </div>
 
@@ -240,7 +259,7 @@
 
             <section class="group">
               <span class="group-title">Agent usage rings</span>
-              <p class="hint">Your tools don't share their plan limits, so each ring compares you with your busiest stretch. Set your own numbers if you know them.</p>
+              <p class="hint">Claude's limits come from the Claude desktop app, and Codex's from Codex. Other tools don't share theirs, so they show when you last used them. If you don't use the Claude desktop app, set your own caps here to get an estimate.</p>
               <div class="row">
                 <span class="row-name">Claude weekly reset</span>
                 <select id="week-day">

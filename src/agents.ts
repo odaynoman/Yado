@@ -88,12 +88,14 @@ interface Reading {
   facts?: [string, string][];
   /** Where the numbers come from, in a few words. */
   note: string;
+  /** Old enough that its age matters more than what the tool is doing. */
+  stale?: boolean;
 }
 
 const SVG = "http://www.w3.org/2000/svg";
 
 /** Against a real limit: green while there is room, then warmer as it
- *  fills. A comparison with past use stays one calm colour. */
+ *  fills. A window compared with past use stays one calm colour. */
 function level({ used, limit }: Meter): string {
   if (!limit) return "#6ea8ff";
   if (used >= 0.9) return "#ff453a";
@@ -138,25 +140,31 @@ function estimate(tool: AgentTool): Reading {
         limit: mine && !!limits.capWeek,
       },
     ],
-    note:
-      mine && claude?.status === "signedOut"
-        ? "Estimate. For exact limits, run claude and type /login"
-        : "Estimate from activity on this PC",
+    note: "Estimate from activity on this PC",
   };
 }
 
 function claudeLive(): Reading | null {
   if (claude?.status !== "ok") return null;
-  const meters = claude.windows.slice(0, 3).map((w) => ({
-    label:
-      w.label === "Current session"
-        ? "Session"
-        : w.label.replace("Current week (all models)", "Week").replace("Current week", "Week"),
-    used: w.usedPercent / 100,
-    reset: w.resets ?? "",
-    limit: true,
-  }));
-  return { value: percent(meters[0].used), meters, note: "Live from Claude Code" };
+  const meters = claude.windows.slice(0, 3).map((w) => {
+    const at = w.resetsAt ? Date.parse(w.resetsAt) : 0;
+    const over = at > 0 && at <= Date.now();
+    return {
+      label: w.label,
+      // Past its reset the old figure no longer counts.
+      used: over ? 0 : w.usedPercent / 100,
+      reset: at && !over ? `in ${fmtSpan(at - Date.now())}` : "",
+      limit: true,
+    };
+  });
+  const age = Date.now() - claude.asOf;
+  const when = age < 60_000 ? "just now" : `${fmtSpan(age)} ago`;
+  return {
+    value: percent(meters[0].used),
+    meters,
+    note: `From the Claude app, ${when}`,
+    stale: age > 15 * 60_000,
+  };
 }
 
 /** Codex reports real limits when signed in with a ChatGPT plan. */
@@ -185,6 +193,10 @@ function reading(tool: AgentTool): Reading {
   if (tool === "claude") {
     const live = claudeLive();
     if (live) return live;
+    // No percentage without a real figure, unless you set your own caps.
+    const caps = getLimits();
+    if (caps.cap5h || caps.capWeek) return estimate(tool);
+    return activity(ago(lastUsed(tool)), "Open Usage in the Claude app to see your limits");
   }
   if (tool === "codex") {
     const live = codexLive();
@@ -203,7 +215,7 @@ function reading(tool: AgentTool): Reading {
     return activity(ago(lastUsed(tool)), "Antigravity does not record usage on this PC");
   }
   if (!hoursOf(tool).length) return activity("–", "No usage recorded yet");
-  return estimate(tool);
+  return activity(ago(lastUsed(tool)), `${TOOL_NAMES[tool]} has not reported any limits`);
 }
 
 /** The latest real activity, unix ms; 0 if none is on record. */
@@ -305,7 +317,7 @@ function renderDetail(): void {
   }
 
   // What this tool is doing right now matters more than where numbers come from.
-  const now = sessions.find((s) => s.tool === tool && s.status !== "idle");
+  const now = r.stale ? undefined : sessions.find((s) => s.tool === tool && s.status !== "idle");
   const note = el(
     "button",
     now ? `detail-note ${now.status}` : "detail-note",
@@ -348,10 +360,10 @@ function renderCards(): void {
 }
 
 async function loadClaude(): Promise<void> {
-  // The check starts a process, so no more than once in five minutes.
-  if (Date.now() - claudeAt < 300_000) return;
+  if (Date.now() - claudeAt < 30_000) return;
   claudeAt = Date.now();
-  claude = (await api.claudeLimits().catch(() => null)) ?? claude;
+  const next = await api.claudeLimits().catch(() => null);
+  if (next?.status === "ok" || !claude) claude = next;
   if (view === "usage") renderCards();
 }
 

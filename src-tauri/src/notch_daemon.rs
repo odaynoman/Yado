@@ -250,24 +250,54 @@ pub fn collapse_now(shared: &SharedHandle, app: &AppHandle) {
     apply_stage(app, Stage::Compact);
 }
 
-pub fn spawn(app: AppHandle, shared: SharedHandle) {
-    #[cfg(windows)]
-    spawn_windows(app, shared);
-    #[cfg(not(windows))]
-    let _ = (app, shared);
+/// What the pointer buttons are doing, asked without any event hook.
+struct Buttons {
+    /// Any button pressed now (or, on Windows, clicked since last asked).
+    any: bool,
+    left: bool,
 }
 
 #[cfg(windows)]
-fn spawn_windows(app: AppHandle, shared: SharedHandle) {
-    const VK_LBUTTON: i32 = 0x01;
-    const VK_RBUTTON: i32 = 0x02;
-    const VK_MBUTTON: i32 = 0x04;
-
+fn buttons() -> Buttons {
     #[link(name = "user32")]
     extern "system" {
         fn GetAsyncKeyState(vkey: i32) -> i16;
     }
+    const VK_LBUTTON: i32 = 0x01;
+    const VK_RBUTTON: i32 = 0x02;
+    const VK_MBUTTON: i32 = 0x04;
+    let any = [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON]
+        .iter()
+        .any(|&key| unsafe { GetAsyncKeyState(key) } != 0);
+    let left = (unsafe { GetAsyncKeyState(VK_LBUTTON) } as u16) & 0x8000 != 0;
+    Buttons { any, left }
+}
 
+#[cfg(target_os = "macos")]
+fn buttons() -> Buttons {
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        // Reading button state needs no Input Monitoring permission.
+        fn CGEventSourceButtonState(state: i32, button: u32) -> bool;
+    }
+    const COMBINED_SESSION: i32 = 0;
+    let down = |button| unsafe { CGEventSourceButtonState(COMBINED_SESSION, button) };
+    let left = down(0);
+    Buttons {
+        any: left || down(1) || down(2),
+        left,
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn buttons() -> Buttons {
+    Buttons {
+        any: false,
+        left: false,
+    }
+}
+
+pub fn spawn(app: AppHandle, shared: SharedHandle) {
     std::thread::spawn(move || {
         let mut dwell_since: Option<Instant> = None;
         let mut outside_since: Option<Instant> = None;
@@ -277,6 +307,7 @@ fn spawn_windows(app: AppHandle, shared: SharedHandle) {
         let mut prev_left_down = false;
         let mut push = EdgePush::default();
         // Lifted above the desktop layer while the desktop is shown.
+        #[cfg(windows)]
         let mut lifted = false;
 
         loop {
@@ -311,6 +342,7 @@ fn spawn_windows(app: AppHandle, shared: SharedHandle) {
 
             let over_island = contains(&island, cx, cy);
             let over_pill = contains(&pill, cx, cy);
+            #[cfg(windows)]
             let our_hwnd = win.hwnd().map(|h| h.0 as isize).unwrap_or(0);
 
             // Hover zones (compact):
@@ -331,21 +363,26 @@ fn spawn_windows(app: AppHandle, shared: SharedHandle) {
             };
             let over_hover_zone = contains(&hover_zone, cx, cy);
             // Any app window over this spot, not only a fullscreen one.
+            #[cfg(windows)]
             let covered =
                 over_hover_zone && windows::z_order::window_above(cx, cy, our_hwnd);
+            // On a Mac the notch sits in the menu-bar strip, above the menu
+            // bar, where no app window can be.
+            #[cfg(not(windows))]
+            let covered = false;
             let band_w = (150.0_f64 * scale).round() as i32;
             let band_x = pill.x + (pill.w - band_w) / 2;
             // The top two rows: only reached by pushing against the edge.
             let on_edge = cx >= band_x && cx < band_x + band_w && cy >= pill.y && cy < pill.y + 2;
             // Pressed now, or clicked since the last poll.
-            let button = [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON]
-                .iter()
-                .any(|&key| unsafe { GetAsyncKeyState(key) } != 0);
+            let Buttons {
+                any: button,
+                left: left_down,
+            } = buttons();
 
             // Global left-click edge: pressing outside the expanded island
             // dismisses it (same contract as the pill), routed through the
             // frontend when transient UI is pinned.
-            let left_down = (unsafe { GetAsyncKeyState(VK_LBUTTON) } as u16) & 0x8000 != 0;
             let pressed_outside = left_down && !prev_left_down && stage == Stage::Expanded && !over_island;
             prev_left_down = left_down;
             if pressed_outside {
@@ -387,7 +424,10 @@ fn spawn_windows(app: AppHandle, shared: SharedHandle) {
                         on_edge,
                         x: cx,
                         button,
+                        #[cfg(windows)]
                         moving_window: button && over_hover_zone && moving_a_window(),
+                        #[cfg(not(windows))]
+                        moving_window: false,
                     };
                     let pushed = push.update(pointer, Instant::now());
                     if covered {

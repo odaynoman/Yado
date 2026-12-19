@@ -11,6 +11,7 @@
   },
   "app": {
     "withGlobalTauri": true,
+    "macOSPrivateApi": true,
     "windows": [
       {
         "label": "main",
@@ -24,6 +25,7 @@
         "alwaysOnTop": false,
         "skipTaskbar": true,
         "shadow": false,
+        "acceptFirstMouse": true,
         "visible": false
       }
     ],

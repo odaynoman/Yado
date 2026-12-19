@@ -215,9 +215,18 @@ pub fn run() {
                 media::spawn(app.handle().clone());
             }
 
+            // A menu-bar utility: no Dock icon, no Cmd+Tab entry.
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+
             let main = app
                 .get_webview_window("main")
                 .expect("main window must exist");
+            // Raised before placing, or macOS keeps it under the menu bar.
+            #[cfg(target_os = "macos")]
+            if let Ok(ns_window) = main.ns_window() {
+                windows::mac::float_over_menu_bar(ns_window);
+            }
             windows::place_main(&main);
             main.show()?;
             let _ = main.set_skip_taskbar(true);

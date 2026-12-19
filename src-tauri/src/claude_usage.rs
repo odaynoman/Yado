@@ -138,6 +138,11 @@ fn cache_dirs() -> Vec<PathBuf> {
     if let Some(roaming) = env("APPDATA") {
         dirs.push(roaming.join("Claude/Cache/Cache_Data"));
     }
+    if cfg!(target_os = "macos") {
+        if let Some(home) = env("HOME") {
+            dirs.push(home.join("Library/Application Support/Claude/Cache/Cache_Data"));
+        }
+    }
     dirs
 }
 

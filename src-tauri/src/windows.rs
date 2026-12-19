@@ -285,6 +285,38 @@ pub mod z_order {
     }
 }
 
+#[cfg(target_os = "macos")]
+pub mod mac {
+    use std::ffi::{c_char, c_void};
+
+    #[link(name = "objc")]
+    extern "C" {
+        fn sel_registerName(name: *const c_char) -> *const c_void;
+        fn objc_msgSend();
+    }
+
+    /// Puts the window above the menu bar, on every Space, and out of
+    /// window cycling. Must run on the main thread.
+    pub fn float_over_menu_bar(window: *mut c_void) {
+        /// NSStatusWindowLevel: one above the menu bar.
+        const LEVEL: isize = 25;
+        /// canJoinAllSpaces | stationary | ignoresCycle
+        const BEHAVIOR: isize = 1 | (1 << 4) | (1 << 6);
+        // SAFETY: both messages take one integer-sized argument and return
+        // nothing, and `window` is the live NSWindow of the main window.
+        unsafe {
+            let send: unsafe extern "C" fn(*mut c_void, *const c_void, isize) =
+                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+            send(window, sel_registerName(c"setLevel:".as_ptr()), LEVEL);
+            send(
+                window,
+                sel_registerName(c"setCollectionBehavior:".as_ptr()),
+                BEHAVIOR,
+            );
+        }
+    }
+}
+
 /// Centers the canvas horizontally at the very top of the primary monitor
 /// (the "notch" position) and pins its logical size.
 pub fn place_main(win: &WebviewWindow) {

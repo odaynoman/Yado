@@ -19,6 +19,20 @@ function cover(): string {
   return c.toDataURL();
 }
 
+function agentSessions() {
+  const ms = Date.now();
+  // Add ?busy to the address to preview nobody waiting.
+  const claude = location.search.includes("busy")
+    ? { status: "running", since: ms - 192_000 }
+    : { status: "waiting", since: ms - 41_000 };
+  return [
+    { id: "a", tool: "claude", title: "Fix the checkout flow", project: "shop", ...claude },
+    { id: "b", tool: "codex", title: "api", project: "api", status: "running", since: ms - 192_000 },
+    { id: "c", tool: "opencode", title: "Write migration for orders table", project: "api", status: "idle", since: ms - 1_500_000 },
+    { id: "d", tool: "cursor", title: "landing", project: "landing", status: "idle", since: ms - 7_300_000 },
+  ];
+}
+
 export async function install(): Promise<void> {
   installed = true;
   const now = Math.floor(Date.now() / 1000);
@@ -145,19 +159,30 @@ export async function install(): Promise<void> {
                   { label: "Week (Opus)", usedPercent: 92, resetsAt: new Date(Date.now() + 397_000_000).toISOString() },
                 ],
                 asOf: Date.now() - 120_000,
+                source: "code",
               }
             : { status: "unavailable", windows: [], asOf: 0 };
+        case "claude_link_state":
+          return { available: true, connected: location.search.includes("live") };
+        case "agent_requests":
+          // Add ?ask to the address to preview permission requests, ?ask=1 for one.
+          return location.search.includes("ask")
+            ? [
+                { id: "1", sessionId: "a", project: "shop", tool: "Bash", detail: "npm run test -- checkout\ngit push origin fix/checkout\n\ndescription: Run the checkout tests, then push", complete: true, since: Date.now() },
+                { id: "2", sessionId: "a", project: "shop", tool: "Edit", detail: "src/cart.ts\n\nReplace:\nconst tax = 0;\n\nWith:\nconst tax = subtotal * rate;", complete: true, since: Date.now() },
+              ].slice(0, Number(new URLSearchParams(location.search).get("ask")) || 2)
+            : [];
+        case "answer_request":
+          // The session carries on, as it would after a real answer.
+          setTimeout(() => {
+            history.replaceState(null, "", "?live&busy");
+            void emit("agents://live", agentSessions());
+          }, 300);
+          return null;
         case "focus_agent":
           return true;
-        case "agents_live": {
-          const ms = Date.now();
-          return [
-            { id: "a", tool: "claude", title: "Fix the checkout flow", project: "shop", status: "running", since: ms - 192_000 },
-            { id: "b", tool: "codex", title: "api", project: "api", status: "waiting", since: ms - 41_000 },
-            { id: "c", tool: "opencode", title: "Write migration for orders table", project: "api", status: "idle", since: ms - 1_500_000 },
-            { id: "d", tool: "cursor", title: "landing", project: "landing", status: "idle", since: ms - 7_300_000 },
-          ];
-        }
+        case "agents_live":
+          return agentSessions();
         case "agents_usage": {
           const hour = now - (now % 3600);
           const series = (scale: number, cost: number) =>
@@ -196,6 +221,19 @@ export async function install(): Promise<void> {
     },
     { shouldMockEvents: true },
   );
+  if (!localStorage.getItem("yado.notes.v2")) {
+    const note = (id: string, text: string, pinned: boolean, ago: number) => ({
+      id, text, pinned, updated: Date.now() - ago,
+    });
+    localStorage.setItem(
+      "yado.notes.v2",
+      JSON.stringify([
+        note("n1", "# Weekend trip\n- [x] Book the train\n- [x] Find the charger\n- [ ] Print the tickets\n- [ ] Ask Sam about dinner\nHotel check-in is after 15:00", true, 240_000),
+        note("n2", "# Reading list\n- Thinking in Systems\n- The Design of Everyday Things", false, 7_200_000),
+        note("n3", "Call the landlord about the window", false, 90_000_000),
+      ]),
+    );
+  }
   if (!localStorage.getItem("yado.tray")) {
     localStorage.setItem(
       "yado.tray",
@@ -209,7 +247,15 @@ export async function install(): Promise<void> {
   }
 }
 
-/** Opens the island so there is something to look at. */
+/** Opens the island so there is something to look at. For screenshots:
+ *  `?closed` keeps the pill, `?tab=agents&view=sessions` picks a tab. */
 export function demo(): void {
-  if (installed) void emit("notch://stage", { stage: "expanded" });
+  if (!installed) return;
+  const params = new URLSearchParams(location.search);
+  const tab = params.get("tab");
+  if (tab) document.querySelector<HTMLElement>(`.tab[data-tab="${tab}"]`)?.click();
+  if (params.get("page") === "tasks") document.getElementById("tasks-btn")?.click();
+  const view = params.get("view");
+  if (view) document.querySelector<HTMLElement>(`#agents-view [data-view="${view}"]`)?.click();
+  if (!params.has("closed")) void emit("notch://stage", { stage: "expanded" });
 }

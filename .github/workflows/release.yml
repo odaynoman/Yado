@@ -46,7 +46,12 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "Yado Notch ${{ github.ref_name }}"
-          releaseBody: "Download the installer for your platform. Windows: -setup.exe — macOS: .dmg (right-click → Open on first launch, the app is unsigned)."
+          releaseBody: |
+            **Windows 10 and 11:** download `Yado.Notch_x.x.x_x64-setup.exe` below and run it. No administrator prompt.
+
+            The installer is not signed yet, so Windows may say "unknown publisher". Choose **More info**, then **Run anyway**. [Code signing policy](https://github.com/${{ github.repository }}/blob/main/CODE_SIGNING_POLICY.md)
+
+            **macOS is experimental.** The `.dmg` is there to try out and has had little testing.
           releaseDraft: false
           prerelease: false
           args: ${{ matrix.args }}

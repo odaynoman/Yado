@@ -5,6 +5,9 @@
 //! cookie, no network request. Every other cache file is looked at only as far
 //! as the address it was saved under. When there is no entry the report says
 //! so, and the UI shows no percentage rather than guess one.
+//!
+//! Claude Code reports its limits too, once linked (see [`crate::claude_link`]);
+//! whichever figures are newer are shown.
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -23,14 +26,16 @@ pub struct Window {
     pub resets_at: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Report {
     /// `ok` or `unavailable`.
     pub status: &'static str,
     pub windows: Vec<Window>,
-    /// When the desktop app fetched these numbers, unix ms.
+    /// When these numbers were fetched, unix ms.
     pub as_of: u64,
+    /// `app` or `code`: the desktop app or Claude Code.
+    pub source: &'static str,
 }
 
 const MAGIC: [u8; 8] = 0xfcfb_6d1b_a772_5c30_u64.to_le_bytes();
@@ -186,13 +191,66 @@ fn newest() -> Option<(PathBuf, Vec<Window>)> {
     found
 }
 
+/// Unix seconds as RFC 3339, the way the desktop app's reply has them.
+fn rfc3339(secs: i64) -> String {
+    let days = secs.div_euclid(86_400) + 719_468;
+    let (era, doe) = (days.div_euclid(146_097), days.rem_euclid(146_097));
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let (d, m) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    let t = secs.rem_euclid(86_400);
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", t / 3600, t / 60 % 60, t % 60)
+}
+
+/// Newer figures from Claude Code replace the same windows from the app;
+/// windows only the app knows, such as one model's, stay.
+fn merge(app: Option<Report>, code: Option<crate::claude_link::Limits>) -> Option<Report> {
+    let Some((at, limits)) = code else { return app };
+    let at = u64::try_from(at).unwrap_or(0);
+    if app.as_ref().is_some_and(|a| a.as_of >= at) {
+        return app;
+    }
+    let mut windows: Vec<Window> = limits
+        .into_iter()
+        .map(|(label, used_percent, resets_at)| Window {
+            label: label.to_string(),
+            used_percent,
+            resets_at: resets_at.map(rfc3339),
+        })
+        .collect();
+    for w in app.into_iter().flat_map(|a| a.windows) {
+        if windows.iter().all(|known| known.label != w.label) {
+            windows.push(w);
+        }
+    }
+    // The ring shows the first one: shortest window first.
+    windows.sort_by_key(|w| match w.label.as_str() {
+        "Session" => 0,
+        "Week" => 1,
+        _ => 2,
+    });
+    Some(Report {
+        status: "ok",
+        windows,
+        as_of: at,
+        source: "code",
+    })
+}
+
 fn read() -> Option<Report> {
+    merge(read_app(), crate::claude_link::limits())
+}
+
+fn read_app() -> Option<Report> {
     let (path, windows) = newest()?;
     let as_of = modified(&path)?.duration_since(UNIX_EPOCH).ok()?;
     Some(Report {
         status: "ok",
         windows,
         as_of: as_of.as_millis() as u64,
+        source: "app",
     })
 }
 
@@ -206,6 +264,7 @@ pub async fn claude_limits() -> Report {
             status: "unavailable",
             windows: Vec::new(),
             as_of: 0,
+            source: "app",
         })
 }
 
@@ -236,6 +295,34 @@ mod tests {
         );
         assert_eq!(w[0].resets_at.as_deref(), Some("2026-12-12T17:50:00Z"));
         assert!(parse(b"{}").is_empty());
+    }
+
+    #[test]
+    fn newer_figures_win_and_model_windows_stay() {
+        let app = |as_of| {
+            let w = |label: &str, used_percent| Window {
+                label: label.into(),
+                used_percent,
+                resets_at: None,
+            };
+            Some(Report {
+                status: "ok",
+                windows: vec![w("Session", 10.0), w("Week", 20.0), w("Week (Opus)", 30.0)],
+                as_of,
+                source: "app",
+            })
+        };
+        let code = || Some((500, vec![("Week", 21.0, None), ("Session", 55.0, Some(1_709_209_815))]));
+        assert_eq!(merge(app(900), code()), app(900));
+        assert_eq!(merge(app(900), None), app(900));
+        let m = merge(app(100), code()).unwrap();
+        assert_eq!(
+            m.windows.iter().map(|w| (w.label.as_str(), w.used_percent)).collect::<Vec<_>>(),
+            [("Session", 55.0), ("Week", 21.0), ("Week (Opus)", 30.0)]
+        );
+        assert_eq!(m.windows[0].resets_at.as_deref(), Some("2024-02-29T12:30:15Z"));
+        assert_eq!((m.source, m.as_of), ("code", 500));
+        assert_eq!(merge(None, code()).unwrap().windows.len(), 2);
     }
 
     /// Reads this PC's real cache: `cargo test -- --ignored --nocapture`.

@@ -94,6 +94,22 @@
 
           <!-- agents -->
           <section class="panel panel-agents" data-panel="agents">
+            <div class="ask" id="ask" hidden>
+              <div class="ask-head">
+                <span class="agent-ico" id="ask-logo"></span>
+                <div class="agent-body">
+                  <span class="agent-title" id="ask-title"></span>
+                  <span class="agent-sub" id="ask-sub"></span>
+                </div>
+              </div>
+              <pre class="ask-detail" id="ask-detail" tabindex="0"></pre>
+              <div class="ask-foot">
+                <button class="text-btn" id="ask-open">Open session</button>
+                <span class="ask-error" id="ask-error"></span>
+                <button class="pill-btn" id="ask-deny">Deny</button>
+                <button class="pill-btn allow" id="ask-allow">Allow once</button>
+              </div>
+            </div>
             <div class="agents-view" data-view="usage">
               <div class="dials" id="dials"></div>
               <div class="detail" id="usage-detail"></div>
@@ -257,9 +273,17 @@
               <div class="row"><span class="row-name">Guess when Cursor or Antigravity finish (can be wrong)</span><button class="switch" role="switch" data-pref="cursorAlerts" aria-label="Cursor alerts"></button></div>
             </section>
 
+            <section class="group" id="link-group" hidden>
+              <div class="row">
+                <span class="row-name group-title">Connect Claude Code</span>
+                <button class="switch" id="link-switch" role="switch" aria-label="Connect Claude Code"></button>
+              </div>
+              <p class="hint" id="link-hint">See your plan limits without the desktop app, and allow or deny requests from the notch. Adds a hook and a status line to Claude Code's settings; switching off removes them. Applies to new sessions.</p>
+            </section>
+
             <section class="group">
               <span class="group-title">Agent usage rings</span>
-              <p class="hint">Claude's limits come from the Claude desktop app, and Codex's from Codex. Other tools don't share theirs, so they show when you last used them. If you don't use the Claude desktop app, set your own caps here to get an estimate.</p>
+              <p class="hint">Claude's limits come from the Claude desktop app or a connected Claude Code, and Codex's from Codex. Other tools don't share theirs, so they show when you last used them. You can also set your own caps to get an estimate.</p>
               <div class="row">
                 <span class="row-name">Claude weekly reset</span>
                 <select id="week-day">

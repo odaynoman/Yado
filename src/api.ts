@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  AgentRequest,
   AgentSession,
   ClaudeLimits,
   AgentUsage,
@@ -115,6 +116,11 @@ export const api = {
   alertHistory: () => invoke<Alert[]>("alert_history"),
   alertHistoryClear: () => invoke("alert_history_clear"),
 
+  agentRequests: () => invoke<AgentRequest[]>("agent_requests"),
+  answerRequest: (id: string, allow: boolean) => invoke("answer_request", { id, allow }),
+  claudeLinkState: () =>
+    invoke<{ available: boolean; connected: boolean }>("claude_link_state"),
+  claudeLinkSet: (on: boolean) => invoke("claude_link_set", { on }),
   agentsLive: () => invoke<AgentSession[]>("agents_live"),
   claudeLimits: () => invoke<ClaudeLimits>("claude_limits"),
   focusAgent: (tool: string, pid: number | null) => invoke<boolean>("focus_agent", { tool, pid }),

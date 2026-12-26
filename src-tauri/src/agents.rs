@@ -20,7 +20,7 @@ const WINDOW_SECS: i64 = 35 * 86_400;
 /// Sessions silent longer than this are not listed.
 const LISTED_SECS: i64 = 12 * 3_600;
 
-fn now_ms() -> i64 {
+pub fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
@@ -36,7 +36,7 @@ fn mtime_ms(path: &Path) -> i64 {
         .unwrap_or(0)
 }
 
-fn leaf(path: &str) -> String {
+pub fn leaf(path: &str) -> String {
     path.trim_end_matches(['/', '\\'])
         .rsplit(['/', '\\'])
         .next()
@@ -267,7 +267,7 @@ impl ClaudeUsage {
 }
 
 #[cfg(windows)]
-fn process_alive(pid: u32) -> bool {
+pub fn process_alive(pid: u32) -> bool {
     #[link(name = "kernel32")]
     extern "system" {
         fn OpenProcess(access: u32, inherit: i32, pid: u32) -> isize;
@@ -289,8 +289,12 @@ fn process_alive(pid: u32) -> bool {
 }
 
 #[cfg(not(windows))]
-fn process_alive(_pid: u32) -> bool {
-    true
+pub fn process_alive(pid: u32) -> bool {
+    extern "C" {
+        fn kill(pid: i32, signal: i32) -> i32;
+    }
+    // Signal 0 only asks whether the process is there.
+    i32::try_from(pid).is_ok_and(|pid| pid > 0 && unsafe { kill(pid, 0) } == 0)
 }
 
 fn claude_sessions(home: &Path, alive: impl Fn(u32) -> bool) -> Vec<Session> {
@@ -686,7 +690,7 @@ struct Store {
 
 static STORE: Mutex<Option<Store>> = Mutex::new(None);
 
-fn home() -> PathBuf {
+pub fn home() -> PathBuf {
     // Dev builds can be pointed at a scratch folder for testing.
     #[cfg(debug_assertions)]
     if let Ok(p) = std::env::var("YADO_AGENTS_HOME") {
@@ -748,21 +752,35 @@ pub fn spawn(app: AppHandle) {
                     );
                 }
             }
-            for s in live.iter().filter(|s| s.status == "waiting") {
-                if !waiting.contains(&s.id) && prefs.agent_alerts {
+            // A session that says it waits, or one with a request open in the
+            // notch. Both name the session, so it is announced once.
+            let mut needy: Vec<(&'static str, String, String)> = live
+                .iter()
+                .filter(|s| s.status == "waiting")
+                .map(|s| (s.tool, s.id.clone(), s.title.clone()))
+                .collect();
+            for r in crate::claude_link::agent_requests() {
+                if needy.iter().all(|(_, id, _)| *id != r.session_id) {
+                    needy.push(("claude", r.session_id, r.project));
+                }
+            }
+            for (tool, id, title) in &needy {
+                if !waiting.contains(id) && prefs.agent_alerts {
                     crate::notify::announce(
                         &app,
                         "agentWaiting",
-                        format!("{} needs you", tool_name(s.tool)),
-                        s.title.clone(),
+                        format!("{} needs you", tool_name(tool)),
+                        title.clone(),
                     );
                 }
             }
-            waiting = live
-                .iter()
-                .filter(|s| s.status == "waiting")
-                .map(|s| s.id.clone())
-                .collect();
+            waiting = needy.into_iter().map(|(_, id, _)| id).collect();
+
+            crate::claude_link::settle(|id| {
+                live.iter()
+                    .find(|s| s.tool == "claude" && s.id == id)
+                    .map(|s| s.status == "waiting")
+            });
 
             let changed = {
                 let Ok(mut guard) = STORE.lock() else {

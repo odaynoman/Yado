@@ -10,7 +10,7 @@ import opencodeLogo from "./assets/logos/opencode.png";
 import { currentTab, isExpanded, onOpen, onTab, showTab } from "./island";
 import { getLimits, sessionWindows, weekWindow } from "./limits";
 import { setAgentsActivity } from "./pill";
-import type { AgentSession, AgentTool, AgentUsage, ClaudeLimits, HourUsage } from "./types";
+import type { AgentRequest, AgentSession, AgentTool, AgentUsage, ClaudeLimits, HourUsage } from "./types";
 import { $, el, fmtAgo } from "./util";
 
 type View = "usage" | "sessions" | "recent";
@@ -43,6 +43,8 @@ let claude: ClaudeLimits | null = null;
 let claudeAt = 0;
 /** The tool whose detail card is showing. */
 let selected: AgentTool | null = null;
+/** Permissions waiting for an answer, oldest first. */
+let requests: AgentRequest[] = [];
 
 const visible = (): boolean => isExpanded() && currentTab() === "agents";
 
@@ -162,7 +164,7 @@ function claudeLive(): Reading | null {
   return {
     value: percent(meters[0].used),
     meters,
-    note: `From the Claude app, ${when}`,
+    note: `From ${claude.source === "code" ? "Claude Code" : "the Claude app"}, ${when}`,
     stale: age > 15 * 60_000,
   };
 }
@@ -196,7 +198,7 @@ function reading(tool: AgentTool): Reading {
     // No percentage without a real figure, unless you set your own caps.
     const caps = getLimits();
     if (caps.cap5h || caps.capWeek) return estimate(tool);
-    return activity(ago(lastUsed(tool)), "Open Usage in the Claude app to see your limits");
+    return activity(ago(lastUsed(tool)), "Connect Claude Code in Settings to see your limits");
   }
   if (tool === "codex") {
     const live = codexLive();
@@ -426,6 +428,72 @@ async function renderAlerts(): Promise<void> {
   );
 }
 
+// ---------- permission requests ----------
+
+const ACTIONS: Record<string, string> = {
+  Bash: "run a command",
+  PowerShell: "run a command",
+  Write: "write a file",
+  Edit: "edit a file",
+  WebFetch: "open a web page",
+  WebSearch: "search the web",
+};
+
+/** Shows the oldest request in place of the tab's usual content. */
+function renderAsk(): void {
+  const r = requests[0];
+  const box = $("ask");
+  $("island").classList.toggle("asking", !!r);
+  box.hidden = !r;
+  if (!r || box.dataset.id === `${r.id}/${requests.length}`) return;
+  box.dataset.id = `${r.id}/${requests.length}`;
+
+  $("ask-logo").replaceChildren(...logo("claude", "").childNodes);
+  $("ask-title").textContent = `Claude wants to ${ACTIONS[r.tool] ?? `use ${r.tool}`}`;
+  $("ask-sub").textContent =
+    requests.length > 1 ? `${r.project} · 1 of ${requests.length}` : r.project;
+  $("ask-detail").textContent = r.detail;
+  $("ask-detail").scrollTop = 0;
+  $("ask-error").textContent = r.complete ? "" : "Too long to review here";
+  $("ask-allow").hidden = !r.complete;
+  // A request that slides into place must not catch a click meant for the
+  // one before it.
+  const buttons = [$<HTMLButtonElement>("ask-allow"), $<HTMLButtonElement>("ask-deny")];
+  buttons.forEach((b) => (b.disabled = true));
+  setTimeout(() => buttons.forEach((b) => (b.disabled = false)), 400);
+}
+
+function applyRequests(list: AgentRequest[]): void {
+  requests = list;
+  updatePill();
+  renderAsk();
+}
+
+async function answer(allow: boolean): Promise<void> {
+  const r = requests[0];
+  if (!r) return;
+  try {
+    await api.answerRequest(r.id, allow);
+    applyRequests(requests.filter((x) => x.id !== r.id));
+    if (!requests.length) void api.collapseNow();
+  } catch (err) {
+    $("ask-error").textContent = String(err);
+  }
+}
+
+function setupRequests(): void {
+  void listen<AgentRequest[]>("agents://requests", ({ payload }) => applyRequests(payload));
+  void api.agentRequests().then((list) => list && applyRequests(list)).catch(() => {});
+  $("ask-allow").addEventListener("click", () => void answer(true));
+  $("ask-deny").addEventListener("click", () => void answer(false));
+  $("ask-open").addEventListener("click", () => {
+    const s = sessions.find((x) => x.id === requests[0]?.sessionId);
+    if (s) void jump(s);
+  });
+  // Opening the notch while something waits goes straight to it.
+  onOpen(() => requests.length && currentTab() !== "agents" && showTab("agents"));
+}
+
 // ---------- wiring ----------
 
 function render(): void {
@@ -458,10 +526,21 @@ async function loadUsage(force = false): Promise<void> {
   if (view === "usage") renderCards();
 }
 
+function updatePill(): void {
+  // An open request counts even if its session does not report waiting.
+  const tool = requests.length
+    ? "claude"
+    : sessions.find((s) => s.status === "waiting")?.tool;
+  setAgentsActivity(
+    sessions.filter((s) => s.status === "running"),
+    tool ? `${TOOL_NAMES[tool]} needs you` : null,
+  );
+}
+
 function apply(list: AgentSession[]): void {
   sessions = list;
   const running = list.filter((s) => s.status === "running");
-  setAgentsActivity(running);
+  updatePill();
   for (const id of ["agents-badge", "sessions-badge"]) {
     $(id).hidden = running.length === 0;
     $(id).textContent = String(running.length);
@@ -503,5 +582,6 @@ export function setupAgents(): void {
     void loadClaude();
   }, 1000);
 
+  setupRequests();
   setView("usage");
 }

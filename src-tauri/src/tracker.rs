@@ -232,6 +232,21 @@ const IGNORED_EXTS: &[&str] = &[
     "tmp", "temp", "crdownload", "part", "partial", "swp", "log", "lnk", "lock",
 ];
 
+/// Folders whose contents are generated, not saved by you.
+const IGNORED_DIRS: &[&str] = &["node_modules", "__pycache__", "venv", "target", "dist"];
+
+/// Whether a file lies in a generated or hidden folder below a watched one.
+fn is_generated(path: &Path, watched: &[PathBuf]) -> bool {
+    let below = watched
+        .iter()
+        .find_map(|folder| path.strip_prefix(folder).ok())
+        .unwrap_or(path);
+    below.parent().into_iter().flat_map(Path::components).any(|part| {
+        let name = part.as_os_str().to_string_lossy().to_lowercase();
+        name.starts_with('.') || IGNORED_DIRS.contains(&name.as_str())
+    })
+}
+
 pub fn spawn_file_watcher(data_dir: PathBuf) {
     std::thread::spawn(move || {
         let conn = match crate::db::init(&data_dir.join("activities.db")) {
@@ -278,6 +293,8 @@ pub fn spawn_file_watcher(data_dir: PathBuf) {
         }
 
         let mut last_seen: HashMap<PathBuf, Instant> = HashMap::new();
+        // The day (UTC) being counted, and the saves logged in it.
+        let mut logged = (0, 0);
 
         for res in rx {
             let Ok(event) = res else { continue };
@@ -287,7 +304,7 @@ pub fn spawn_file_watcher(data_dir: PathBuf) {
                 continue;
             }
             for path in event.paths {
-                if !path.is_file() {
+                if is_generated(&path, &folders) || !path.is_file() {
                     continue;
                 }
                 let name = path
@@ -319,6 +336,13 @@ pub fn spawn_file_watcher(data_dir: PathBuf) {
                     .duration_since(std::time::UNIX_EPOCH)
                     .map(|d| d.as_secs() as i64)
                     .unwrap_or(0);
+                if logged.0 != ts / 86_400 {
+                    logged = (ts / 86_400, 0);
+                }
+                if logged.1 >= crate::db::SAVES_PER_DAY {
+                    continue;
+                }
+                logged.1 += 1;
                 match crate::db::insert(
                     &conn,
                     app,
@@ -332,4 +356,21 @@ pub fn spawn_file_watcher(data_dir: PathBuf) {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generated_folders_are_not_activity() {
+        let watched = [PathBuf::from("/home/me/.work/dist")];
+        let skipped = |p: &str| is_generated(Path::new(p), &watched);
+        assert!(skipped("/home/me/.work/dist/shop/node_modules/a/index.js"));
+        assert!(skipped("/home/me/.work/dist/shop/.git/config"));
+        assert!(skipped("/home/me/.work/dist/shop/Dist/app.js"));
+        // The watched folder's own path does not count, nor a file's name.
+        assert!(!skipped("/home/me/.work/dist/shop/cart.ts"));
+        assert!(!skipped("/home/me/.work/dist/target"));
+    }
 }

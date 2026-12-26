@@ -1,6 +1,6 @@
 [package]
 name = "yado-notch"
-version = "0.3.0"
+version = "0.3.1"
 description = "Yado Notch — a native-feeling activity notch: tracking, tasks, focus, media"
 authors = ["odaynoman"]
 edition = "2021"

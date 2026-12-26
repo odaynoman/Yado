@@ -199,6 +199,9 @@ a couple of seconds:
 - `watch_folders`: folders watched for saved files. Omit to watch Desktop, Documents,
   Downloads, Pictures and Videos.
 
+Activity stays on your PC. App switches and saved files are kept for 60 days, then only the
+number per day. Generated folders such as `node_modules` and hidden folders are skipped.
+
 ## Contributing
 
 Bug reports and ideas are welcome in [Issues](https://github.com/odaynoman/Yado/issues).

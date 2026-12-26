@@ -15,6 +15,11 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS idx_events_ts ON events(ts);
 CREATE INDEX IF NOT EXISTS idx_events_app ON events(app_name);
+-- How many events were tidied away, per local day. See `tidy`.
+CREATE TABLE IF NOT EXISTS event_days (
+    date  TEXT PRIMARY KEY,
+    count INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS tasks (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     title        TEXT NOT NULL,
@@ -73,7 +78,83 @@ pub fn insert(
 }
 
 pub fn count_all(conn: &Connection) -> Result<i64, rusqlite::Error> {
-    conn.query_row("SELECT COUNT(*) FROM events", [], |row| row.get(0))
+    conn.query_row(
+        "SELECT (SELECT COUNT(*) FROM events)
+              + (SELECT COALESCE(SUM(count), 0) FROM event_days)",
+        [],
+        |row| row.get(0),
+    )
+}
+
+/// Days of events kept in full; the heatmap shows 54.
+const KEEP_DAYS: i64 = 60;
+/// File saves kept per day. Copying one project folder can log a million.
+pub const SAVES_PER_DAY: i64 = 2_000;
+
+/// Drops old and surplus events, leaving their number per day behind, so
+/// the totals, the streak and the heatmap read the same as before. Works
+/// in small steps: other connections keep writing meanwhile.
+pub fn tidy(conn: &Connection) -> Result<usize, rusqlite::Error> {
+    conn.execute_batch(
+        "DROP TABLE IF EXISTS temp.surplus;
+         CREATE TEMP TABLE surplus (id INTEGER PRIMARY KEY);",
+    )?;
+    let found = conn.execute(
+        "INSERT INTO temp.surplus
+         SELECT id FROM (
+             SELECT id, ts, event_type, ROW_NUMBER() OVER (
+                 PARTITION BY event_type, date(ts, 'unixepoch', 'localtime') ORDER BY id
+             ) AS nth FROM events
+         )
+         WHERE ts < CAST(strftime('%s', 'now') AS INTEGER) - ?1 * 86400
+            OR (event_type = 'file_save' AND nth > ?2)",
+        [KEEP_DAYS, SAVES_PER_DAY],
+    )?;
+    loop {
+        let last: Option<i64> = conn.query_row(
+            "SELECT MAX(id) FROM (SELECT id FROM temp.surplus ORDER BY id LIMIT 5000)",
+            [],
+            |row| row.get(0),
+        )?;
+        let Some(last) = last else { break };
+        let step = conn.unchecked_transaction()?;
+        step.execute(
+            "INSERT INTO event_days (date, count)
+             SELECT date(ts, 'unixepoch', 'localtime'), COUNT(*) FROM events
+             WHERE id IN (SELECT id FROM temp.surplus WHERE id <= ?1) GROUP BY 1
+             ON CONFLICT (date) DO UPDATE SET count = count + excluded.count",
+            [last],
+        )?;
+        step.execute(
+            "DELETE FROM events WHERE id IN (SELECT id FROM temp.surplus WHERE id <= ?1)",
+            [last],
+        )?;
+        step.execute("DELETE FROM temp.surplus WHERE id <= ?1", [last])?;
+        step.commit()?;
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    conn.execute_batch("DROP TABLE temp.surplus;")?;
+
+    // Give the space back once a good part of the file is empty.
+    let pages = |name: &str| conn.query_row(&format!("PRAGMA {name}"), [], |r| r.get::<_, i64>(0));
+    if pages("freelist_count")? * 4 > pages("page_count")? {
+        conn.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);")?;
+    }
+    Ok(found)
+}
+
+/// Tidies shortly after the start, then once a day.
+pub fn spawn_tidy(path: std::path::PathBuf) {
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(20));
+        loop {
+            match init(&path).and_then(|conn| tidy(&conn)) {
+                Ok(n) => eprintln!("[db] tidied {n} events"),
+                Err(e) => eprintln!("[db] tidy failed: {e}"),
+            }
+            std::thread::sleep(std::time::Duration::from_secs(86_400));
+        }
+    });
 }
 
 #[derive(serde::Serialize)]
@@ -99,7 +180,8 @@ pub struct Stats {
 
 pub fn get_stats(conn: &Connection) -> Result<Stats, rusqlite::Error> {
     let today: i64 = conn.query_row(
-        "SELECT COUNT(*) FROM events WHERE date(ts, 'unixepoch', 'localtime') = date('now', 'localtime')",
+        "SELECT (SELECT COUNT(*) FROM events WHERE date(ts, 'unixepoch', 'localtime') = date('now', 'localtime'))
+              + (SELECT COALESCE(SUM(count), 0) FROM event_days WHERE date = date('now', 'localtime'))",
         [],
         |row| row.get(0),
     )?;
@@ -107,7 +189,7 @@ pub fn get_stats(conn: &Connection) -> Result<Stats, rusqlite::Error> {
 
     let active_days: Vec<String> = {
         let mut stmt =
-            conn.prepare("SELECT DISTINCT date(ts, 'unixepoch', 'localtime') d FROM events WHERE d >= date('now', 'localtime', '-370 days') ORDER BY d DESC")?;
+            conn.prepare("SELECT d FROM (SELECT date(ts, 'unixepoch', 'localtime') d FROM events UNION SELECT date FROM event_days) WHERE d >= date('now', 'localtime', '-370 days') ORDER BY d DESC")?;
         let rows = stmt.query_map([], |row| row.get::<_, String>(0))?;
         rows.collect::<Result<Vec<String>, _>>()?
     };
@@ -139,7 +221,10 @@ pub fn get_stats(conn: &Connection) -> Result<Stats, rusqlite::Error> {
     }
 
     let mut heatmap_stmt = conn.prepare(
-        "SELECT date(ts, 'unixepoch', 'localtime') d, COUNT(*) c FROM events WHERE d >= date('now', 'localtime', '-53 days') GROUP BY d",
+        "SELECT d, SUM(c) FROM (
+             SELECT date(ts, 'unixepoch', 'localtime') d, COUNT(*) c FROM events GROUP BY d
+             UNION ALL SELECT date, count FROM event_days
+         ) WHERE d >= date('now', 'localtime', '-53 days') GROUP BY d",
     )?;
     let heatmap = heatmap_stmt
         .query_map([], |row| {
@@ -357,6 +442,58 @@ fn chrono_next_minus(date: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn now() -> i64 {
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs() as i64
+    }
+
+    fn figures(conn: &Connection) -> String {
+        let mut s = get_stats(conn).unwrap();
+        s.heatmap.sort_by(|a, b| a.date.cmp(&b.date));
+        s.top_apps.clear();
+        serde_json::to_string(&s).unwrap()
+    }
+
+    #[test]
+    fn tidying_keeps_every_figure() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(SCHEMA).unwrap();
+        let (now, day) = (now(), 86_400);
+        for d in 0..100 {
+            insert(&conn, "code.exe", "app_focus", None, now - d * day).unwrap();
+        }
+        for (age, n) in [(0, SAVES_PER_DAY + 40), (5, 3 * SAVES_PER_DAY), (80, 30)] {
+            for _ in 0..n {
+                insert(&conn, "Code", "file_save", Some("x"), now - age * day).unwrap();
+            }
+        }
+        let before = figures(&conn);
+        assert!(tidy(&conn).unwrap() > 0);
+        assert_eq!(figures(&conn), before);
+        let count = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
+        assert_eq!(count("SELECT COUNT(*) FROM events WHERE event_type = 'file_save'"), 2 * SAVES_PER_DAY);
+        assert_eq!(count("SELECT COUNT(*) FROM events WHERE ts < strftime('%s','now') - 61 * 86400"), 0);
+        // A second run finds nothing to do.
+        assert_eq!(tidy(&conn).unwrap(), 0);
+        assert_eq!(figures(&conn), before);
+    }
+
+    /// Runs on a copy: `YADO_DB_COPY=… cargo test real_copy -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn real_copy() {
+        let path = std::path::PathBuf::from(std::env::var("YADO_DB_COPY").unwrap());
+        let conn = init(&path).unwrap();
+        let size = || std::fs::metadata(&path).unwrap().len() / 1024;
+        let (before, kb) = (figures(&conn), size());
+        let start = std::time::Instant::now();
+        let n = tidy(&conn).unwrap();
+        println!("{n} events in {:?}, {kb} KB -> {} KB", start.elapsed(), size());
+        assert_eq!(figures(&conn), before);
+    }
 
     #[test]
     fn completion_time_is_reported_and_cleared_on_reopen() {

@@ -215,6 +215,7 @@ pub fn run() {
             }));
             app.manage(shared.clone());
 
+            db::spawn_tidy(data_dir.join("activities.db"));
             tracker::spawn_focus_tracker(data_dir.clone());
             tracker::spawn_file_watcher(data_dir.clone());
             clipboard::spawn(app.handle().clone(), data_dir.join("clip-images"));

@@ -13,7 +13,7 @@ import sys
 import urllib.request
 
 ID = "odaynoman.YadoNotch"
-SCHEMA = "1.6.0"
+SCHEMA = "1.28.0"
 version = sys.argv[1]
 url = (
     f"https://github.com/odaynoman/Yado/releases/download/v{version}"
@@ -54,5 +54,7 @@ files = {
 out = pathlib.Path("winget") / version
 out.mkdir(parents=True, exist_ok=True)
 for name, text in files.items():
-    (out / name).write_text(text, encoding="utf-8", newline="\n")
+    kind = text.rsplit("ManifestType: ", 1)[1].split("\n")[0]
+    schema = f"# yaml-language-server: $schema=https://aka.ms/winget-manifest.{kind}.{SCHEMA}.schema.json\n\n"
+    (out / name).write_text(schema + text, encoding="utf-8", newline="\n")
 print(f"{out}: sha256 {sha}")

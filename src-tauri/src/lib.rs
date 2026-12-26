@@ -5,6 +5,7 @@
 
 mod agents;
 mod autostart;
+mod claude_link;
 mod claude_usage;
 mod jump;
 mod app_icons;
@@ -83,6 +84,11 @@ fn toggle_main(app: &tauri::AppHandle, shared: &SharedHandle) {    let to_hidden
     }
 }
 
+/// See [`claude_link::cli`].
+pub fn claude_cli() -> bool {
+    claude_link::cli()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -145,6 +151,10 @@ pub fn run() {
             agents::agents_live,
             agents::agents_usage,
             claude_usage::claude_limits,
+            claude_link::agent_requests,
+            claude_link::answer_request,
+            claude_link::claude_link_state,
+            claude_link::claude_link_set,
             jump::focus_agent,
             files::zip_files,
             clipboard::copy_files,
@@ -244,6 +254,7 @@ pub fn run() {
             notch_daemon::spawn(app.handle().clone(), shared.clone());
             notify::spawn(app.handle().clone());
             agents::spawn(app.handle().clone());
+            claude_link::spawn(app.handle().clone());
             {
                 use tauri_plugin_global_shortcut::GlobalShortcutExt;
                 // Another app may own the combination; the notch works

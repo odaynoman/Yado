@@ -127,8 +127,16 @@ function saveLimits(): void {
   });
 }
 
+async function loadLink(): Promise<void> {
+  const state = await api.claudeLinkState().catch(() => null);
+  $("link-group").hidden = !state?.available;
+  $("link-switch").classList.toggle("on", !!state?.connected);
+  $("link-switch").setAttribute("aria-checked", String(!!state?.connected));
+}
+
 export async function loadSettings(): Promise<void> {
   loadLimits();
+  void loadLink();
   void api
     .getPrefs()
     .then((p) => {
@@ -217,6 +225,16 @@ export function setupSettings(): void {
   };
   $("app-add").addEventListener("click", add);
   input.addEventListener("keydown", (e) => e.key === "Enter" && add());
+
+  const linkHint = $("link-hint").textContent;
+  $("link-switch").addEventListener("click", () => {
+    const on = !$("link-switch").classList.contains("on");
+    void api
+      .claudeLinkSet(on)
+      .then(() => ($("link-hint").textContent = linkHint))
+      .catch((err) => ($("link-hint").textContent = `Nothing was changed. ${err}`))
+      .then(loadLink);
+  });
 
   $("autostart-switch").addEventListener("click", () => {
     const sw = $("autostart-switch");

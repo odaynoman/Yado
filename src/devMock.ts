@@ -145,15 +145,30 @@ export async function install(): Promise<void> {
                   { label: "Week (Opus)", usedPercent: 92, resetsAt: new Date(Date.now() + 397_000_000).toISOString() },
                 ],
                 asOf: Date.now() - 120_000,
+                source: "code",
               }
             : { status: "unavailable", windows: [], asOf: 0 };
+        case "claude_link_state":
+          return { available: true, connected: location.search.includes("live") };
+        case "agent_requests":
+          // Add ?ask to the address to preview permission requests, ?ask=1 for one.
+          return location.search.includes("ask")
+            ? [
+                { id: "1", sessionId: "a", project: "shop", tool: "Bash", detail: "npm run test -- checkout\ngit push origin fix/checkout\n\ndescription: Run the checkout tests, then push", complete: true, since: Date.now() },
+                { id: "2", sessionId: "a", project: "shop", tool: "Edit", detail: "src/cart.ts\n\nReplace:\nconst tax = 0;\n\nWith:\nconst tax = subtotal * rate;", complete: true, since: Date.now() },
+              ].slice(0, Number(new URLSearchParams(location.search).get("ask")) || 2)
+            : [];
         case "focus_agent":
           return true;
         case "agents_live": {
           const ms = Date.now();
+          // Add ?busy to the address to preview nobody waiting.
+          const claude = location.search.includes("busy")
+            ? { status: "running", since: ms - 192_000 }
+            : { status: "waiting", since: ms - 41_000 };
           return [
-            { id: "a", tool: "claude", title: "Fix the checkout flow", project: "shop", status: "running", since: ms - 192_000 },
-            { id: "b", tool: "codex", title: "api", project: "api", status: "waiting", since: ms - 41_000 },
+            { id: "a", tool: "claude", title: "Fix the checkout flow", project: "shop", ...claude },
+            { id: "b", tool: "codex", title: "api", project: "api", status: "running", since: ms - 192_000 },
             { id: "c", tool: "opencode", title: "Write migration for orders table", project: "api", status: "idle", since: ms - 1_500_000 },
             { id: "d", tool: "cursor", title: "landing", project: "landing", status: "idle", since: ms - 7_300_000 },
           ];
@@ -209,7 +224,14 @@ export async function install(): Promise<void> {
   }
 }
 
-/** Opens the island so there is something to look at. */
+/** Opens the island so there is something to look at. For screenshots:
+ *  `?closed` keeps the pill, `?tab=agents&view=sessions` picks a tab. */
 export function demo(): void {
-  if (installed) void emit("notch://stage", { stage: "expanded" });
+  if (!installed) return;
+  const params = new URLSearchParams(location.search);
+  const tab = params.get("tab");
+  if (tab) document.querySelector<HTMLElement>(`.tab[data-tab="${tab}"]`)?.click();
+  const view = params.get("view");
+  if (view) document.querySelector<HTMLElement>(`#agents-view [data-view="${view}"]`)?.click();
+  if (!params.has("closed")) void emit("notch://stage", { stage: "expanded" });
 }

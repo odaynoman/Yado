@@ -951,6 +951,58 @@ button.detail-note.waiting {
   background: var(--fill-2);
 }
 
+/* a permission request takes over the tab until it is answered */
+.asking #agents-view,
+.asking .agents-view {
+  display: none;
+}
+
+.ask {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ask-head,
+.ask-foot {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.ask-detail {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--fill);
+  font: 11.5px/1.5 "Cascadia Mono", Consolas, monospace;
+  /* what is shown must be exactly what would run */
+  font-variant-ligatures: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.ask-error {
+  flex: 1;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--warm);
+}
+
+.pill-btn.allow {
+  background: rgba(48, 209, 88, 0.2);
+  color: var(--green);
+}
+
+.pill-btn.allow:hover {
+  background: rgba(48, 209, 88, 0.3);
+}
+
 .alert-dot {
   width: 8px;
   height: 8px;

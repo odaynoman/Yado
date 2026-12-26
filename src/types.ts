@@ -84,12 +84,26 @@ export interface AgentSession {
   pid: number | null;
 }
 
-/** Claude's plan limits, as its desktop app last fetched them. */
+/** A permission Claude Code is asking for. */
+export interface AgentRequest {
+  id: string;
+  sessionId: string;
+  project: string;
+  tool: string;
+  /** Exactly what would run or be written. */
+  detail: string;
+  /** False when `detail` was cut: then it cannot be allowed from here. */
+  complete: boolean;
+  since: number;
+}
+
+/** Claude's plan limits, as its desktop app or Claude Code last had them. */
 export interface ClaudeLimits {
   status: "ok" | "unavailable";
   windows: { label: string; usedPercent: number; resetsAt: string | null }[];
   /** Unix ms. */
   asOf: number;
+  source: "app" | "code";
 }
 
 export interface HourUsage {

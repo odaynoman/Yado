@@ -2,5 +2,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-    yado_notch_lib::run()
+    // Claude Code runs this program for its hook and status line.
+    if !yado_notch_lib::claude_cli() {
+        yado_notch_lib::run()
+    }
 }

@@ -1,5 +1,6 @@
 //! The compact pill: shows whichever live activity matters most.
-//! Priority: transient notice > focus timer > music > agents > clock.
+//! Priority: transient notice > focus timer > an agent waiting on you >
+//! music > working agents > clock.
 
 import { icon, type IconName } from "./icons";
 import type { AgentSession } from "./types";
@@ -31,6 +32,7 @@ let notice: Notice | null = null;
 let noticeTimeout: ReturnType<typeof setTimeout> | undefined;
 let lowBattery: number | null = null;
 let agents: AgentSession[] = [];
+let waiting: string | null = null;
 let rendered = "";
 
 export function setTimerActivity(t: TimerActivity | null): void {
@@ -43,9 +45,10 @@ export function setMediaActivity(m: MediaActivity | null): void {
   render();
 }
 
-/** The agent sessions that are working right now. */
-export function setAgentsActivity(running: AgentSession[]): void {
+/** The agent sessions working right now, and who is waiting on you, if any. */
+export function setAgentsActivity(running: AgentSession[], needsYou: string | null): void {
   agents = running;
+  waiting = needsYou;
   render();
 }
 
@@ -92,6 +95,7 @@ export function render(): void {
     media?.playing ? [media.title, media.art?.length] : null,
     lowBattery,
     agents.map((a) => a.title),
+    waiting,
     notice || timer ? "" : clockText(),
   ]);
   if (key === rendered) return;
@@ -114,6 +118,9 @@ export function render(): void {
     progress.hidden = false;
     const done = 1 - timer.remainingSec / timer.totalSec;
     (progress.firstElementChild as HTMLElement).style.width = `${done * 100}%`;
+  } else if (waiting) {
+    left.push(glyph("bell", "warm-text"));
+    mid = waiting;
   } else if (media?.playing) {
     if (media.art) {
       const img = el("img", "pill-art");
@@ -140,6 +147,13 @@ export function render(): void {
     busy.title = `${agents.length} agent${agents.length > 1 ? "s" : ""} working`;
     busy.append(el("i", "spinner"), span("", String(agents.length)));
     right.push(busy);
+  }
+
+  // The timer keeps the pill; the bell still shows beside it.
+  if (waiting && timer && !notice) {
+    const bell = glyph("bell", "warm-text");
+    bell.title = waiting;
+    right.push(bell);
   }
 
   if (lowBattery !== null && !notice) {

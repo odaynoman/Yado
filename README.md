@@ -5,46 +5,101 @@
 <h1 align="center">Yado Notch</h1>
 
 <p align="center">
-  A notch for Windows. A small island at the top of the screen that holds your files,<br>
-  clipboard, music, timer, tasks and the state of your coding agents.
+  A notch for Windows that shows when Claude Code needs you and lets you answer it,<br>
+  and how much of your Claude and Codex plans is left. No login, no telemetry, open source.
 </p>
 
 <p align="center">
-  <img src="docs/img/tour.gif" width="600" alt="A tour of Yado Notch: Home, Agents, Sessions, File tray, Clipboard and Notes">
+  <a href="https://github.com/odaynoman/Yado/releases/latest"><img src="https://img.shields.io/badge/Download_for_Windows-3b7bff?style=for-the-badge" alt="Download for Windows"></a>
 </p>
 
-## Overview
+<p align="center">
+  <a href="https://github.com/odaynoman/Yado/releases/latest"><img src="https://img.shields.io/github/v/release/odaynoman/Yado?label=version" alt="Latest version"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4" alt="Windows 10 and 11">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+</p>
 
-Yado Notch sits at the top-center of the display as a compact black pill. Hover it and it
-opens into a set of tabs. Move away and it folds back. It runs locally, has no telemetry,
-and reads nothing it does not need.
+<p align="center">
+  <img src="docs/img/approve.gif" width="600" alt="The pill says Claude needs you, opens to show the command, and closes once it is allowed">
+</p>
 
-| | |
-|---|---|
-| **Windows** | 10 and 11, 64-bit |
-| **Install** | Per-user, no administrator prompt |
-| **Open from anywhere** | `Ctrl` + `Alt` + `Y` |
+You start Claude Code, switch to something else, and ten minutes later find it was waiting
+for a yes the whole time. Yado Notch sits at the top of the screen as a small black pill,
+rings an amber bell when Claude Code needs you, and shows how much of your plan is left.
 
-## Features
+It also holds your files, clipboard history, music, focus timer, tasks and notes, so the
+space earns its place when no agent is running.
+
+- **Light.** A 3 MB installer, built with Rust and Tauri. No administrator prompt.
+- **Private.** No account, no telemetry, and it never reads your sign-in tokens or passwords.
+- **Out of the way.** Never over fullscreen apps, not in Alt+Tab, gone when you move away.
+
+## Install
+
+1. Download `Yado.Notch_x.x.x_x64-setup.exe` from the [latest release](https://github.com/odaynoman/Yado/releases/latest) and run it.
+2. Open **Yado Notch** from the Start menu. `Ctrl` + `Alt` + `Y` opens it from anywhere.
+3. If you use Claude Code, turn on **Settings > Connect Claude Code**.
+
+The installer is not code-signed yet, so Windows may say "unknown publisher". Choose
+**More info**, then **Run anyway**. See the [code signing policy](CODE_SIGNING_POLICY.md).
+
+If it saves you a trip to the terminal, a star helps other people find it.
+
+## Coding agents
+
+<img src="docs/img/agents.png" width="520" alt="The Agents tab: a usage ring for each coding agent, with limits and reset times">
+
+One ring per agent you have used in the last 30 days. A ring spins while the agent works
+and pulses amber when it needs you. Click a running session to jump to its window.
+
+| | Working or done | Needs you | Plan limits | Allow or deny |
+|---|:---:|:---:|:---:|:---:|
+| **Claude Code** | yes | yes | yes | yes, when connected |
+| **Codex** | yes | no | yes | no |
+| **OpenCode** | yes | no | no | no |
+| **Cursor, Antigravity** | estimated | no | no | no |
+
+### Allow or deny from the notch
+
+<img src="docs/img/approve.png" width="520" alt="A Claude Code permission request in the notch, with the full command and Deny and Allow once buttons">
+
+When Claude Code asks for permission, the notch shows the exact command or edit with
+**Deny** and **Allow once**. The question stays open in your terminal too, and whichever
+you answer first counts. If the notch is closed, nothing changes for Claude Code. Scripts
+that run `claude -p` are left alone. Questions and plans are still answered in the session.
+
+### Where the limits come from
+
+- **Claude:** from the Claude desktop app's own cache on your PC, or from Claude Code
+  once connected. Claude Code only reports limits for claude.ai plans (Pro, Max), not
+  for API keys.
+- **Codex:** from the session files Codex writes.
+- **Others** do not share theirs, so you see when you last used them and no made-up
+  percentage.
+
+<details>
+<summary><b>What "Connect Claude Code" changes</b></summary>
+
+It is off until you turn it on. It adds two entries to `~/.claude/settings.json`: a
+`PermissionRequest` hook and a status line, both
+[documented](https://code.claude.com/docs/en/hooks) by Claude Code. They run Yado Notch
+itself, and the two talk through files in `%APPDATA%\com.yado.notch`, with no open port.
+A status line you already have keeps working. Turning the switch off, or uninstalling,
+removes both.
+
+</details>
+
+## Everything else
+
+<p align="center">
+  <img src="docs/img/tour.gif" width="600" alt="A tour of Yado Notch: Home, Agents, Sessions, File tray and Clipboard">
+</p>
 
 ### Home
 Now playing with album art and seek for any app that uses Windows media controls, a
 focus and break timer you set by scrolling a ruler, and a calendar with the day's tasks.
 
 <img src="docs/img/home.png" width="520" alt="Home tab">
-
-### Agents
-One ring per coding agent you have used in the last 30 days (Claude, Codex, Cursor,
-OpenCode, Antigravity), with its limits and when they reset. A ring spins while the
-agent works and pulses amber when it needs you. Click a running session to jump to its
-window.
-
-<img src="docs/img/agents.png" width="520" alt="Agents tab with usage rings">
-
-Claude's numbers are the ones the Claude desktop app last fetched, read from its cache
-on your PC: no sign-in token and no extra network request. Codex's come from Codex.
-Tools that report no limit show when you last used them, and no percentage. Yado Notch
-never reads credentials or conversation text.
 
 ### File tray
 Drag files or folders onto the notch, select one or several, and drag them out again.
@@ -90,14 +145,6 @@ Several notes with search and pinning, checklists, bullet lists and headings. Ty
 - **No clutter.** It does not appear in Alt+Tab or the taskbar, and it starts with
   Windows (switchable in Settings).
 
-## Install
-
-Download `Yado Notch_x.x.x_x64-setup.exe` from [Releases](../../releases) and run it.
-Then open **Yado Notch** from the Start menu.
-
-The installer is not code-signed yet, so Windows SmartScreen may show "unknown publisher"
-on a downloaded copy. Choose **More info**, then **Run anyway**.
-
 ## Build from source
 
 Requires Node.js 18+, Rust (MSVC toolchain) and WebView2, which ships with Windows 11.
@@ -121,6 +168,7 @@ src-tauri/src/notch_daemon.rs   state machine, hover, click-through
 src-tauri/src/windows.rs        window order, show-desktop handling
 src-tauri/src/agents.rs         agent sessions and usage
 src-tauri/src/claude_usage.rs   plan limits from the Claude app's cache
+src-tauri/src/claude_link.rs    limits and approvals from Claude Code
 src-tauri/src/autostart.rs      launch at sign-in
 src-tauri/src/media.rs          media controls and album art
 src-tauri/src/clipboard.rs      clipboard history
@@ -146,6 +194,11 @@ a couple of seconds:
 - `mode`: `"all"` tracks every app, `"allowlist"` only those in `apps`.
 - `watch_folders`: folders watched for saved files. Omit to watch Desktop, Documents,
   Downloads, Pictures and Videos.
+
+## Contributing
+
+Bug reports and ideas are welcome in [Issues](https://github.com/odaynoman/Yado/issues).
+A screenshot and your Windows version help a lot.
 
 ## License
 

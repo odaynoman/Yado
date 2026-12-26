@@ -86,8 +86,11 @@ function setupDownloads(): void {
 }
 
 async function main(): Promise<void> {
-  // In a plain browser (npm run dev) the backend is faked.
-  if (import.meta.env.DEV && !("__TAURI_INTERNALS__" in window)) {
+  // In a plain browser (npm run dev, or the online preview) the backend is
+  // faked. Release builds leave all of this out.
+  const online = import.meta.env.MODE === "online";
+  if (online) (await import("./online")).setup();
+  if (online || (import.meta.env.DEV && !("__TAURI_INTERNALS__" in window))) {
     await (await import("./devMock")).install();
   }
 
@@ -127,7 +130,7 @@ async function main(): Promise<void> {
     void pollSystem();
   }, 4000);
 
-  if (import.meta.env.DEV && !("isTauri" in window)) {
+  if (online || (import.meta.env.DEV && !("isTauri" in window))) {
     (await import("./devMock")).demo();
   }
 }

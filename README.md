@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/odaynoman/Yado/releases/latest"><img src="https://img.shields.io/badge/Download_for_Windows-3b7bff?style=for-the-badge" alt="Download for Windows"></a>
+  <a href="https://odaynoman.github.io/Yado/"><img src="https://img.shields.io/badge/Try_it_in_your_browser-444?style=for-the-badge" alt="Try it in your browser"></a>
 </p>
 
 <p align="center">

@@ -19,6 +19,20 @@ function cover(): string {
   return c.toDataURL();
 }
 
+function agentSessions() {
+  const ms = Date.now();
+  // Add ?busy to the address to preview nobody waiting.
+  const claude = location.search.includes("busy")
+    ? { status: "running", since: ms - 192_000 }
+    : { status: "waiting", since: ms - 41_000 };
+  return [
+    { id: "a", tool: "claude", title: "Fix the checkout flow", project: "shop", ...claude },
+    { id: "b", tool: "codex", title: "api", project: "api", status: "running", since: ms - 192_000 },
+    { id: "c", tool: "opencode", title: "Write migration for orders table", project: "api", status: "idle", since: ms - 1_500_000 },
+    { id: "d", tool: "cursor", title: "landing", project: "landing", status: "idle", since: ms - 7_300_000 },
+  ];
+}
+
 export async function install(): Promise<void> {
   installed = true;
   const now = Math.floor(Date.now() / 1000);
@@ -158,21 +172,17 @@ export async function install(): Promise<void> {
                 { id: "2", sessionId: "a", project: "shop", tool: "Edit", detail: "src/cart.ts\n\nReplace:\nconst tax = 0;\n\nWith:\nconst tax = subtotal * rate;", complete: true, since: Date.now() },
               ].slice(0, Number(new URLSearchParams(location.search).get("ask")) || 2)
             : [];
+        case "answer_request":
+          // The session carries on, as it would after a real answer.
+          setTimeout(() => {
+            history.replaceState(null, "", "?live&busy");
+            void emit("agents://live", agentSessions());
+          }, 300);
+          return null;
         case "focus_agent":
           return true;
-        case "agents_live": {
-          const ms = Date.now();
-          // Add ?busy to the address to preview nobody waiting.
-          const claude = location.search.includes("busy")
-            ? { status: "running", since: ms - 192_000 }
-            : { status: "waiting", since: ms - 41_000 };
-          return [
-            { id: "a", tool: "claude", title: "Fix the checkout flow", project: "shop", ...claude },
-            { id: "b", tool: "codex", title: "api", project: "api", status: "running", since: ms - 192_000 },
-            { id: "c", tool: "opencode", title: "Write migration for orders table", project: "api", status: "idle", since: ms - 1_500_000 },
-            { id: "d", tool: "cursor", title: "landing", project: "landing", status: "idle", since: ms - 7_300_000 },
-          ];
-        }
+        case "agents_live":
+          return agentSessions();
         case "agents_usage": {
           const hour = now - (now % 3600);
           const series = (scale: number, cost: number) =>

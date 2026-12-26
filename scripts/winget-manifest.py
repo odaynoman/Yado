@@ -1,0 +1,57 @@
+"""Writes the winget manifest for a published release.
+
+    python scripts/winget-manifest.py 0.3.0
+
+The files go to `winget/` (not committed), ready for
+`winget validate winget/<version>` and a pull request to microsoft/winget-pkgs.
+"""
+
+import hashlib
+import json
+import pathlib
+import sys
+import urllib.request
+
+ID = "odaynoman.YadoNotch"
+SCHEMA = "1.6.0"
+version = sys.argv[1]
+url = (
+    f"https://github.com/odaynoman/Yado/releases/download/v{version}"
+    f"/Yado.Notch_{version}_x64-setup.exe"
+)
+with urllib.request.urlopen(url) as reply:
+    sha = hashlib.sha256(reply.read()).hexdigest().upper()
+api = f"https://api.github.com/repos/odaynoman/Yado/releases/tags/v{version}"
+with urllib.request.urlopen(api) as reply:
+    date = json.load(reply)["published_at"][:10]
+
+head = f"PackageIdentifier: {ID}\nPackageVersion: {version}\n"
+
+
+def tail(kind: str) -> str:
+    return f"ManifestType: {kind}\nManifestVersion: {SCHEMA}\n"
+
+
+files = {
+    f"{ID}.yaml": head + "DefaultLocale: en-US\n" + tail("version"),
+    f"{ID}.installer.yaml": head
+    + "Platform:\n- Windows.Desktop\nMinimumOSVersion: 10.0.17763.0\n"
+    + "InstallerType: nullsoft\nScope: user\nUpgradeBehavior: install\n"
+    + f"ReleaseDate: {date}\n"
+    + f"Installers:\n- Architecture: x64\n  InstallerUrl: {url}\n  InstallerSha256: {sha}\n"
+    + tail("installer"),
+    f"{ID}.locale.en-US.yaml": head
+    + "PackageLocale: en-US\nPublisher: Yado\nPublisherUrl: https://github.com/odaynoman\n"
+    + "PackageName: Yado Notch\nPackageUrl: https://github.com/odaynoman/Yado\n"
+    + "License: MIT\nLicenseUrl: https://github.com/odaynoman/Yado/blob/main/LICENSE\n"
+    + "ShortDescription: A notch that shows when Claude Code needs you, lets you answer it,"
+    + " and tracks Claude and Codex limits.\n"
+    + "Tags:\n- claude-code\n- codex\n- clipboard\n- dynamic-island\n- notch\n- productivity\n"
+    + f"ReleaseNotesUrl: https://github.com/odaynoman/Yado/releases/tag/v{version}\n"
+    + tail("defaultLocale"),
+}
+out = pathlib.Path("winget") / version
+out.mkdir(parents=True, exist_ok=True)
+for name, text in files.items():
+    (out / name).write_text(text, encoding="utf-8", newline="\n")
+print(f"{out}: sha256 {sha}")

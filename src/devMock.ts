@@ -7,6 +7,17 @@ import { dateKey } from "./util";
 
 let installed = false;
 
+/** What the interface tells its backend; the online preview acts on it. */
+export const host = { stage: "compact", pin: false, width: 340, height: 44 };
+
+/** Sizes of files dropped on the online preview. */
+export const droppedSizes = new Map<string, number>();
+
+function setStage(stage: "compact" | "expanded"): void {
+  host.stage = stage;
+  void emit("notch://stage", { stage });
+}
+
 function cover(): string {
   const c = document.createElement("canvas");
   c.width = c.height = 96;
@@ -37,7 +48,7 @@ export async function install(): Promise<void> {
   installed = true;
   const now = Math.floor(Date.now() / 1000);
   const day = (offset: number): string => dateKey(new Date(Date.now() + offset * 86_400_000));
-  const tasks = [
+  let tasks: Record<string, any>[] = [
     { id: 1, title: "Review the release build", due_date: dateKey(), duration_min: 25 },
     { id: 2, title: "Reply to Sam about the logo", due_date: dateKey(), duration_min: null },
     { id: 3, title: "Plan next sprint", due_date: null, duration_min: 45 },
@@ -61,6 +72,38 @@ export async function install(): Promise<void> {
     { id: 6, kind: "color", content: "#3b7bff", pinned: false },
   ].map((c, i) => ({ ...c, ts: now - i * 400 }));
 
+  const tracks = [
+    { title: "Midnight City", artist: "M83", durationSec: 244 },
+    { title: "Intro", artist: "The xx", durationSec: 128 },
+    { title: "Nightcall", artist: "Kavinsky", durationSec: 258 },
+  ];
+  const player = { track: 0, playing: true, at: 71, since: Date.now() };
+  const position = (): number =>
+    player.at + (player.playing ? (Date.now() - player.since) / 1000 : 0);
+  const mediaInfo = () => ({
+    ...tracks[player.track],
+    app: "Spotify",
+    playing: player.playing,
+    positionSec: Math.floor(position()),
+  });
+  const play = (change: Partial<typeof player>): null => {
+    Object.assign(player, { at: position() }, change, { since: Date.now() });
+    void emit("media://state", mediaInfo());
+    return null;
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let alertsCleared = false;
+  let linked = location.search.includes("live");
+  let prefs: Record<string, unknown> = {
+    soundTimer: true,
+    soundAgent: true,
+    soundDownload: true,
+    peek: true,
+    agentAlerts: true,
+    cursorAlerts: false,
+    agentMinSecs: 20,
+  };
+
   mockWindows("main");
   mockIPC(
     (cmd, payload) => {
@@ -76,6 +119,41 @@ export async function install(): Promise<void> {
           }
           return null;
         }
+        case "add_task": {
+          const task = {
+            id: Math.max(0, ...tasks.map((t) => t.id)) + 1,
+            title: args.title,
+            notes: args.notes ?? null,
+            due_date: args.dueDate ?? null,
+            duration_min: args.durationMin ?? null,
+            created_ts: Math.floor(Date.now() / 1000),
+            done: false,
+            done_ts: null,
+          };
+          tasks = [...tasks, task];
+          return { ...task };
+        }
+        case "update_task":
+          tasks = tasks.map((t) =>
+            t.id === args.id
+              ? { ...t, title: args.title, notes: args.notes, due_date: args.dueDate, duration_min: args.durationMin }
+              : t,
+          );
+          return null;
+        case "set_task_duration":
+          tasks = tasks.map((t) => (t.id === args.id ? { ...t, duration_min: args.duration_min ?? args.durationMin } : t));
+          return null;
+        case "delete_task":
+          tasks = tasks.filter((t) => t.id !== args.id);
+          return null;
+        case "clip_copy": {
+          const clip = clips.find((c) => c.id === args.id);
+          if (clip) void navigator.clipboard?.writeText(clip.content).catch(() => {});
+          return null;
+        }
+        case "clip_clear":
+          clips = clips.filter((c) => c.pinned);
+          return null;
         case "clip_list":
           return [...clips].sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.ts - a.ts);
         case "clip_delete":
@@ -89,7 +167,7 @@ export async function install(): Promise<void> {
             path,
             exists: true,
             isDir: !path.includes("."),
-            size: 48_000 * (i + 1) ** 3,
+            size: droppedSizes.get(path) ?? 48_000 * (i + 1) ** 3,
           }));
         case "file_thumb":
           return null;
@@ -97,16 +175,40 @@ export async function install(): Promise<void> {
           return { cpu: 14, memory: 58, battery: 82, charging: false };
         case "media_snapshot":
           return {
-            info: {
-              title: "Midnight City",
-              artist: "M83",
-              app: "Spotify",
-              playing: true,
-              positionSec: 71,
-              durationSec: 244,
-            },
+            info: mediaInfo(),
             art: cover(),
           };
+        case "media_play":
+          return play({ playing: true });
+        case "media_pause":
+          return play({ playing: false });
+        case "media_next":
+          return play({ track: (player.track + 1) % tracks.length, at: 0 });
+        case "media_prev":
+          return play({ track: (player.track + tracks.length - 1) % tracks.length, at: 0 });
+        case "media_seek":
+          return play({ at: args.positionSec });
+        case "timer_arm":
+          clearTimeout(timer);
+          if (args.seconds) {
+            timer = setTimeout(() => {
+              const focus = args.kind === "focus";
+              void emit("timer://done", args.kind);
+              void emit("notch://notice", {
+                kind: "timer",
+                title: focus ? "Focus complete" : "Break over",
+                detail: focus ? args.title || "Time for a break" : "Back to it",
+              });
+            }, args.seconds * 1000);
+          }
+          return null;
+        case "set_pin":
+          host.pin = args.pin;
+          return null;
+        case "set_island_size":
+          host.width = args.width;
+          host.height = args.height;
+          return null;
         case "get_stats":
           return {
             today: 42,
@@ -131,23 +233,21 @@ export async function install(): Promise<void> {
           return true;
         case "get_app_icon":
           return null;
+        case "alert_history_clear":
+          alertsCleared = true;
+          return null;
         case "alert_history":
-          return [
+          return alertsCleared ? [] : [
             { kind: "agentDone", title: "Claude finished", detail: "Fix the checkout flow · 4m 12s", ts: now - 180 },
             { kind: "agentWaiting", title: "Claude needs you", detail: "Write migration", ts: now - 900 },
             { kind: "download", title: "report.pdf", detail: "Downloaded", ts: now - 4000 },
             { kind: "timer", title: "Focus complete", detail: "Time for a break", ts: now - 9000 },
           ];
         case "get_prefs":
-          return {
-            soundTimer: true,
-            soundAgent: true,
-            soundDownload: true,
-            peek: true,
-            agentAlerts: true,
-            cursorAlerts: false,
-            agentMinSecs: 20,
-          };
+          return prefs;
+        case "set_prefs":
+          prefs = args.prefs;
+          return null;
         case "claude_limits":
           // Add ?live to the address to preview real limits.
           return location.search.includes("live")
@@ -163,7 +263,10 @@ export async function install(): Promise<void> {
               }
             : { status: "unavailable", windows: [], asOf: 0 };
         case "claude_link_state":
-          return { available: true, connected: location.search.includes("live") };
+          return { available: true, connected: linked };
+        case "claude_link_set":
+          linked = args.on;
+          return null;
         case "agent_requests":
           // Add ?ask to the address to preview permission requests, ?ask=1 for one.
           return location.search.includes("ask")
@@ -210,10 +313,10 @@ export async function install(): Promise<void> {
           };
         }
         case "expand_now":
-          void emit("notch://stage", { stage: "expanded" });
+          setStage("expanded");
           return null;
         case "collapse_now":
-          void emit("notch://stage", { stage: "compact" });
+          setStage("compact");
           return null;
         default:
           return null;
@@ -257,5 +360,5 @@ export function demo(): void {
   if (params.get("page") === "tasks") document.getElementById("tasks-btn")?.click();
   const view = params.get("view");
   if (view) document.querySelector<HTMLElement>(`#agents-view [data-view="${view}"]`)?.click();
-  if (!params.has("closed")) void emit("notch://stage", { stage: "expanded" });
+  if (!params.has("closed")) setStage("expanded");
 }

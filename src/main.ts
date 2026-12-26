@@ -132,6 +132,7 @@ async function main(): Promise<void> {
 
   if (online || (import.meta.env.DEV && !("isTauri" in window))) {
     (await import("./devMock")).demo();
+    if (online) (await import("./online")).run();
   }
 }
 

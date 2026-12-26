@@ -51,8 +51,8 @@ export function setup(): void {
 }
 
 /** The same waits as the app's own hover loop (notch_daemon.rs). */
-const OPEN_DWELL = 180;
-const CLOSE_GRACE = 400;
+const OPEN_DWELL = 120;
+const CLOSE_GRACE = 300;
 const REOPEN_BLOCK = 2000;
 
 /** Plays the part of the app's backend: opens on hover, closes on leaving. */

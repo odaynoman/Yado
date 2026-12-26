@@ -113,6 +113,13 @@ export function setupIsland(): void {
     syncSize();
   });
 
+  // Windows cover the pill: it waits above the edge and glides in from there.
+  const tuck = (under: boolean): boolean => island().toggleAttribute("data-under", !!under);
+  void listen<boolean>("notch://under", ({ payload }) => tuck(payload))
+    .then(() => api.notchUnder())
+    .then(tuck)
+    .catch(() => {});
+
   // The daemon reports a click outside while something holds the pin.
   void listen("notch://outside", () => {
     if (closeOverlay()) return;

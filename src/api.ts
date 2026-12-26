@@ -34,6 +34,7 @@ export interface SaveConfigInput {
 export const api = {
   expandNow: () => invoke("expand_now"),
   collapseNow: () => invoke("collapse_now"),
+  notchUnder: () => invoke<boolean>("notch_under"),
   setPin: (pin: boolean) => invoke("set_pin", { pin }),
   setIslandSize: (width: number, height: number) =>
     invoke("set_island_size", { width, height }),

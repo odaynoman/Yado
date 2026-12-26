@@ -125,6 +125,7 @@ pub fn run() {
                 .build(),
         )
         .invoke_handler(tauri::generate_handler![
+            notch_daemon::notch_under,
             commands::expand_now,
             commands::collapse_now,
             commands::set_pin,

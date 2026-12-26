@@ -112,10 +112,14 @@ async function main(): Promise<void> {
 
   onOpen(() => {
     resetMonth();
-    void refreshTasks();
-    void refreshClips();
-    void shelfPrune();
-    void pollSystem();
+    // Rebuilding the lists would compete with the opening animation, and
+    // what they show is already up to date in nearly every case.
+    setTimeout(() => {
+      void refreshTasks();
+      void refreshClips();
+      void shelfPrune();
+      void pollSystem();
+    }, 400);
   });
   onTab((tab) => {
     if (tab === "clip") void refreshClips();

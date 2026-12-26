@@ -214,6 +214,16 @@ pub mod z_order {
 
     /// Whether any app window sits over this point, above the notch.
     pub fn window_above(x: i32, y: i32, our: isize) -> bool {
+        window_at(x, y, our, true)
+    }
+
+    /// The same, for while the notch is raised: whether an app window would
+    /// cover this point once it sinks back.
+    pub fn window_under(x: i32, y: i32, our: isize) -> bool {
+        window_at(x, y, our, false)
+    }
+
+    fn window_at(x: i32, y: i32, our: isize, only_above: bool) -> bool {
         #[repr(C)]
         #[derive(Default)]
         struct Rect {
@@ -273,9 +283,17 @@ pub mod z_order {
         };
 
         unsafe {
+            let desktop = FindWindowW(
+                "Progman\0".encode_utf16().collect::<Vec<_>>().as_ptr(),
+                std::ptr::null(),
+            );
             let mut cur = GetTopWindow(0);
-            while cur != 0 && cur != our {
-                if covers(cur) {
+            while cur != 0 {
+                // Below the desktop nothing shows ("show desktop").
+                if cur == desktop || (cur == our && only_above) {
+                    return false;
+                }
+                if cur != our && covers(cur) {
                     return true;
                 }
                 cur = GetWindow(cur, GW_HWNDNEXT);

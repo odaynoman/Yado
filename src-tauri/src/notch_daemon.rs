@@ -1,6 +1,6 @@
 //! The notch presentation state machine.
 //!
-//! A single polling thread (50 ms) is the one authority for the main
+//! A single polling thread is the one authority for the main
 //! window's stage (`Hidden | Compact | Expanded`), driven by the cursor
 //! position with dwell/grace debounces — the model used by real notch
 //! apps. It also toggles click-through so the transparent canvas never
@@ -9,6 +9,7 @@
 //! Everything else (tray, commands) mutates [`Shared`] and calls
 //! [`apply_stage`]; the daemon never guesses, it only observes.
 
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -18,15 +19,34 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::windows::{self, PILL_SIZE};
 
 /// Hover dwell before the pill expands.
-const OPEN_DWELL: Duration = Duration::from_millis(180);
+const OPEN_DWELL: Duration = Duration::from_millis(120);
 /// How long the pointer must rest against the screen edge to open the
 /// notch while a window is over it.
-const PUSH_DWELL: Duration = Duration::from_millis(350);
+const PUSH_DWELL: Duration = Duration::from_millis(200);
 /// Sideways travel (physical px) that still counts as resting.
 const PUSH_SLACK: i32 = 6;
 /// Grace period after the cursor leaves before the panel collapses.
-const CLOSE_GRACE: Duration = Duration::from_millis(400);
-const POLL_INTERVAL: Duration = Duration::from_millis(50);
+const CLOSE_GRACE: Duration = Duration::from_millis(300);
+/// How often the pointer is read: rarely while it is far away.
+const POLL_IDLE: Duration = Duration::from_millis(50);
+const POLL_NEAR: Duration = Duration::from_millis(20);
+/// How long the closing animation plays (styles.css) before the window
+/// sinks behind the others.
+const SINK_AFTER: Duration = Duration::from_millis(300);
+
+/// Closed, but still raised while the closing animation plays.
+static SETTLING: AtomicBool = AtomicBool::new(false);
+/// Counts stage changes, so an older closing never sinks a newer opening.
+static CHANGES: AtomicU64 = AtomicU64::new(0);
+/// Whether windows hide the pill.
+static UNDER: AtomicBool = AtomicBool::new(false);
+
+/// For the interface to ask once it is listening; the first change is
+/// usually announced before that.
+#[tauri::command]
+pub fn notch_under() -> bool {
+    UNDER.load(Ordering::SeqCst)
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Stage {
@@ -212,7 +232,21 @@ pub fn apply_stage(app: &AppHandle, stage: Stage) {
     #[cfg(windows)]
     if let Some(win) = app.get_webview_window("main") {
         if let Ok(hwnd) = win.hwnd() {
-            windows::z_order::set_z_order(hwnd.0 as isize, stage != Stage::Expanded);
+            let hwnd = hwnd.0 as isize;
+            let change = CHANGES.fetch_add(1, Ordering::SeqCst) + 1;
+            if stage == Stage::Compact {
+                SETTLING.store(true, Ordering::SeqCst);
+                std::thread::spawn(move || {
+                    std::thread::sleep(SINK_AFTER);
+                    if CHANGES.load(Ordering::SeqCst) == change {
+                        windows::z_order::set_z_order(hwnd, true);
+                        SETTLING.store(false, Ordering::SeqCst);
+                    }
+                });
+            } else {
+                SETTLING.store(false, Ordering::SeqCst);
+                windows::z_order::set_z_order(hwnd, stage != Stage::Expanded);
+            }
         }
     }
 }
@@ -306,12 +340,15 @@ pub fn spawn(app: AppHandle, shared: SharedHandle) {
         let mut ignore = true;
         let mut prev_left_down = false;
         let mut push = EdgePush::default();
+        let mut poll = POLL_IDLE;
+        #[cfg(windows)]
+        let mut under_checked = Instant::now();
         // Lifted above the desktop layer while the desktop is shown.
         #[cfg(windows)]
         let mut lifted = false;
 
         loop {
-            std::thread::sleep(POLL_INTERVAL);
+            std::thread::sleep(poll);
 
             let (stage, pinned, collapse_requested, island_w, island_h) = {
                 let s = match shared.lock() {
@@ -362,6 +399,43 @@ pub fn spawn(app: AppHandle, shared: SharedHandle) {
                 h: pill.h + hover_margin,
             };
             let over_hover_zone = contains(&hover_zone, cx, cy);
+            let settling = SETTLING.load(Ordering::SeqCst);
+            let close_by = Rect {
+                x: pill.x - pill.w / 2,
+                y: pill.y,
+                w: pill.w * 2,
+                h: pill.h * 4,
+            };
+            poll = if stage == Stage::Expanded || settling || contains(&close_by, cx, cy) {
+                POLL_NEAR
+            } else {
+                POLL_IDLE
+            };
+
+            // While windows hide the pill, the interface keeps it tucked
+            // above the screen edge: it then glides in when it opens, and
+            // back out when it closes, instead of popping.
+            #[cfg(windows)]
+            if stage == Stage::Compact
+                && (settling || under_checked.elapsed() >= Duration::from_millis(150))
+            {
+                under_checked = Instant::now();
+                let hidden = |x: i32| {
+                    let y = pill.y + pill.h / 2;
+                    if settling {
+                        windows::z_order::window_under(x, y, our_hwnd)
+                    } else {
+                        windows::z_order::window_above(x, y, our_hwnd)
+                    }
+                };
+                let now_under = hidden(pill.x + 4)
+                    && hidden(pill.x + pill.w / 2)
+                    && hidden(pill.x + pill.w - 4);
+                if UNDER.swap(now_under, Ordering::SeqCst) != now_under {
+                    let _ = app.emit_to("main", "notch://under", now_under);
+                }
+            }
+
             // Any app window over this spot, not only a fullscreen one.
             #[cfg(windows)]
             let covered =
@@ -404,7 +478,7 @@ pub fn spawn(app: AppHandle, shared: SharedHandle) {
 
             // Dwell re-arm: after any collapse, hover is blocked briefly
             // (2 s timeout) so the close action doesn't instantly re-expand.
-            let block = block_dwell || collapse_requested;
+            let block = block_dwell || collapse_requested || settling;
             if block_dwell {
                 if let Some(armed_at) = block_since {
                     if armed_at.elapsed() >= Duration::from_secs(2) {
@@ -477,7 +551,7 @@ pub fn spawn(app: AppHandle, shared: SharedHandle) {
             let want_ignore = if next == Stage::Expanded {
                 !over_island
             } else {
-                covered || !over_pill
+                settling || covered || !over_pill
             };
             if want_ignore != ignore
                 && win.set_ignore_cursor_events(want_ignore).is_ok()
@@ -491,7 +565,7 @@ pub fn spawn(app: AppHandle, shared: SharedHandle) {
             // included. Rise just above it, and sink again once a real
             // app takes the focus.
             #[cfg(windows)]
-            if stage == Stage::Compact && next == Stage::Compact {
+            if stage == Stage::Compact && next == Stage::Compact && !settling {
                 use windows::z_order;
                 // The desktop only climbs above us for "show desktop",
                 // whatever has the focus at that moment.
@@ -518,7 +592,7 @@ mod tests {
         steps
             .iter()
             .enumerate()
-            .any(|(i, &p)| push.update(p, start + POLL_INTERVAL * i as u32))
+            .any(|(i, &p)| push.update(p, start + POLL_IDLE * i as u32))
     }
 
     const AWAY: Pointer = Pointer {
@@ -551,7 +625,7 @@ mod tests {
     fn pushing_against_the_edge_and_holding_opens() {
         assert!(run(&mut EdgePush::default(), Instant::now(), &[EDGE; 10]));
         // A brief touch is not enough.
-        assert!(!run(&mut EdgePush::default(), Instant::now(), &[EDGE; 5]));
+        assert!(!run(&mut EdgePush::default(), Instant::now(), &[EDGE; 3]));
     }
 
     #[test]

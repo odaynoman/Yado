@@ -11,7 +11,9 @@
   --danger: #ff453a;
   --green: #30d158;
   /* One spring for every size change. */
-  --spring: cubic-bezier(0.32, 1.18, 0.5, 1);
+  --spring: cubic-bezier(0.22, 1.12, 0.36, 1);
+  /* Closing has no bounce; SINK_AFTER in notch_daemon.rs waits for it. */
+  --settle: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 * {

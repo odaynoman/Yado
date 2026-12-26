@@ -14,10 +14,22 @@
   height: 44px;
   background: var(--island);
   border-radius: 0 0 20px 20px;
+  /* This is the way back to the pill; opening has its own, below. */
   transition:
-    width 0.42s var(--spring),
-    height 0.42s var(--spring),
-    border-radius 0.3s ease;
+    width 0.26s var(--settle),
+    height 0.26s var(--settle),
+    border-radius 0.26s var(--settle),
+    transform 0.28s var(--settle);
+}
+
+/* Covered by windows: tucked above the screen edge, ready to glide in. */
+.island[data-under][data-stage="compact"] {
+  transform: translateY(calc(-100% - 4px));
+}
+
+/* Nobody can see it there, so nothing has to move. */
+.island[data-under][data-stage="compact"] * {
+  animation-play-state: paused !important;
 }
 
 /* Concave shoulders, so the island reads as part of the screen edge. */
@@ -44,6 +56,11 @@
   width: 580px;
   height: 324px;
   border-radius: 0 0 28px 28px;
+  transition:
+    width 0.38s var(--spring),
+    height 0.38s var(--spring),
+    border-radius 0.3s ease,
+    transform 0.26s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .island[data-stage="expanded"]:not([data-page="shelf"]) {
@@ -181,16 +198,32 @@
 
 /* ============================ pages ============================ */
 
+/* Always at its final size, so nothing inside is laid out again while the
+   island grows. The clip follows the island's edge with the same timing. */
 .page {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 50%;
+  width: 580px;
+  height: 324px;
+  margin-left: -290px;
+  clip-path: inset(0 120px 280px round 0 0 20px 20px);
   display: flex;
   flex-direction: column;
   padding: 0 12px 12px;
   opacity: 0;
   visibility: hidden;
   overflow: hidden;
-  transition: opacity 0.16s ease, visibility 0s linear 0.16s;
+  transition:
+    opacity 0.12s ease,
+    clip-path 0.26s var(--settle),
+    visibility 0s linear 0.26s;
+}
+
+.page-tasks,
+.page-settings {
+  height: 460px;
+  clip-path: inset(0 120px 416px round 0 0 20px 20px);
 }
 
 .island[data-stage="expanded"][data-page="shelf"] .page-shelf,
@@ -198,7 +231,10 @@
 .island[data-stage="expanded"][data-page="settings"] .page-settings {
   opacity: 1;
   visibility: visible;
-  transition: opacity 0.22s ease 0.08s;
+  clip-path: inset(0 0 0 round 0 0 28px 28px);
+  transition:
+    opacity 0.2s ease 0.05s,
+    clip-path 0.38s var(--spring);
 }
 
 .bar {

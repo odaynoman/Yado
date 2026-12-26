@@ -37,4 +37,13 @@ export function setup(): void {
     el("small", "", "A preview with sample data. Nothing here reads your PC."),
   );
   document.body.append(box);
+
+  // The open notch is 580 wide; on a phone it shrinks to fit.
+  const canvas = document.querySelector<HTMLElement>(".canvas")!;
+  const fit = (): void => {
+    canvas.style.width = `${Math.max(600, window.innerWidth)}px`;
+    canvas.style.zoom = String(Math.min(1, window.innerWidth / 600));
+  };
+  fit();
+  window.addEventListener("resize", fit);
 }

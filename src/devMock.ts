@@ -221,6 +221,19 @@ export async function install(): Promise<void> {
     },
     { shouldMockEvents: true },
   );
+  if (!localStorage.getItem("yado.notes.v2")) {
+    const note = (id: string, text: string, pinned: boolean, ago: number) => ({
+      id, text, pinned, updated: Date.now() - ago,
+    });
+    localStorage.setItem(
+      "yado.notes.v2",
+      JSON.stringify([
+        note("n1", "# Weekend trip\n- [x] Book the train\n- [x] Find the charger\n- [ ] Print the tickets\n- [ ] Ask Sam about dinner\nHotel check-in is after 15:00", true, 240_000),
+        note("n2", "# Reading list\n- Thinking in Systems\n- The Design of Everyday Things", false, 7_200_000),
+        note("n3", "Call the landlord about the window", false, 90_000_000),
+      ]),
+    );
+  }
   if (!localStorage.getItem("yado.tray")) {
     localStorage.setItem(
       "yado.tray",
@@ -241,6 +254,7 @@ export function demo(): void {
   const params = new URLSearchParams(location.search);
   const tab = params.get("tab");
   if (tab) document.querySelector<HTMLElement>(`.tab[data-tab="${tab}"]`)?.click();
+  if (params.get("page") === "tasks") document.getElementById("tasks-btn")?.click();
   const view = params.get("view");
   if (view) document.querySelector<HTMLElement>(`#agents-view [data-view="${view}"]`)?.click();
   if (!params.has("closed")) void emit("notch://stage", { stage: "expanded" });

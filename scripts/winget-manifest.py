@@ -44,9 +44,10 @@ files = {
     + "PackageLocale: en-US\nPublisher: Yado\nPublisherUrl: https://github.com/odaynoman\n"
     + "PackageName: Yado Notch\nPackageUrl: https://github.com/odaynoman/Yado\n"
     + "License: MIT\nLicenseUrl: https://github.com/odaynoman/Yado/blob/main/LICENSE\n"
-    + "ShortDescription: A notch that shows when Claude Code needs you, lets you answer it,"
-    + " and tracks Claude and Codex limits.\n"
-    + "Tags:\n- claude-code\n- codex\n- clipboard\n- dynamic-island\n- notch\n- productivity\n"
+    + "ShortDescription: A notch for Windows with a file shelf, clipboard history, tasks,"
+    + " a focus timer, notes, music and coding-agent status.\n"
+    + "Tags:\n- clipboard\n- dynamic-island\n- file-shelf\n- focus-timer\n- notch\n- notes\n"
+    + "- productivity\n- tasks\n"
     + f"ReleaseNotesUrl: https://github.com/odaynoman/Yado/releases/tag/v{version}\n"
     + tail("defaultLocale"),
 }

@@ -17,8 +17,8 @@ const CSS = `
 `;
 
 export function setup(): void {
-  // Starts closed, with one request waiting.
-  history.replaceState(null, "", "?live&ask=1&closed");
+  // Starts closed, the way it sits on a desktop.
+  history.replaceState(null, "", "?live&busy&closed");
   const style = el("style", "");
   style.textContent = CSS;
   document.head.append(style);
@@ -30,8 +30,8 @@ export function setup(): void {
   };
   const box = el("section", "online");
   box.append(
-    el("h1", "", "Claude needs you. Click the notch."),
-    el("p", "", "Yado Notch for Windows: answer Claude Code, watch your limits, keep files and clips at hand."),
+    el("h1", "", "Your day, one click away. Open the notch."),
+    el("p", "", "Files, clipboard, tasks, focus timer, music, notes and your coding agents, at the top of Windows."),
     link("Download for Windows", `${REPO}/releases/latest`, "main"),
     link("View on GitHub", REPO),
     el("small", "", "A preview with sample data. Nothing here reads your PC."),

@@ -10,14 +10,14 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/odaynoman/Yado/releases/latest"><img src="https://img.shields.io/badge/Download_for_Windows-3b7bff?style=for-the-badge" alt="Download for Windows"></a>
-  <a href="https://odaynoman.github.io/Yado/"><img src="https://img.shields.io/badge/Try_it_in_your_browser-444?style=for-the-badge" alt="Try it in your browser"></a>
+  <a href="https://github.com/odaynoman/Yado/releases/latest"><img src="docs/img/badges/download.svg" alt="Download for Windows"></a>
+  <a href="https://odaynoman.github.io/Yado/"><img src="docs/img/badges/try.svg" alt="Try it in your browser"></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/odaynoman/Yado/releases/latest"><img src="https://img.shields.io/github/v/release/odaynoman/Yado?label=version" alt="Latest version"></a>
-  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4" alt="Windows 10 and 11">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+  <a href="https://github.com/odaynoman/Yado/releases/latest"><img src="docs/img/badges/version.svg" alt="Latest version"></a>
+  <img src="docs/img/badges/windows.svg" alt="Windows 10 and 11">
+  <a href="LICENSE"><img src="docs/img/badges/license.svg" alt="MIT license"></a>
 </p>
 
 <p align="center">

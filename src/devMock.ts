@@ -282,6 +282,10 @@ export async function install(): Promise<void> {
             void emit("agents://live", agentSessions());
           }, 300);
           return null;
+        case "open_path":
+          // Only the links lead anywhere; the sample files do not exist.
+          if (String(args.path).startsWith("https://")) window.open(args.path, "_blank", "noopener");
+          return null;
         case "focus_agent":
           return true;
         case "agents_live":

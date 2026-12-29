@@ -35,7 +35,7 @@ export function setup(): void {
     el("h1", "", matchMedia("(hover: none)").matches ? "Tap the notch to open it." : "Move to the notch to open it."),
     el("p", "", "Files, clipboard, tasks, focus timer, music, notes and your coding agents, at the top of Windows."),
     link("Download for Windows", `${REPO}/releases/latest`, "main"),
-    link("View on GitHub", REPO),
+    link("Star on GitHub", REPO),
     el("small", "", "A preview with sample data. Try adding a task or dropping a file on the notch. Nothing leaves your browser."),
   );
   document.body.append(box);

@@ -1,5 +1,6 @@
 //! Settings page: startup, activity history and app tracking.
 
+import { getVersion } from "@tauri-apps/api/app";
 import { api } from "./api";
 import { applyAppIcon } from "./appIcon";
 import { icon } from "./icons";
@@ -225,6 +226,15 @@ export function setupSettings(): void {
   };
   $("app-add").addEventListener("click", add);
   input.addEventListener("keydown", (e) => e.key === "Enter" && add());
+
+  const repo = "https://github.com/odaynoman/Yado";
+  void getVersion()
+    .then((v) => v && ($("about-version").textContent = `Yado Notch ${v}`))
+    .catch(() => {});
+  $("about-star").addEventListener("click", () => void api.openPath(repo).catch(() => {}));
+  $("about-issue").addEventListener("click", () => {
+    void api.openPath(`${repo}/issues/new/choose`).catch(() => {});
+  });
 
   const linkHint = $("link-hint").textContent;
   $("link-switch").addEventListener("click", () => {

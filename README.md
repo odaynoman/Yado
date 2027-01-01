@@ -39,7 +39,7 @@ Start a focus session on a task. Move away and it folds back.
 | **Coding agents** | Plan limits for Claude and Codex, and what each agent is doing |
 
 - **Light.** A 3 MB installer, built with Rust and Tauri. No administrator prompt.
-- **Private.** No account and no telemetry. Everything stays on your PC.
+- **Private.** No account and no telemetry. Everything stays on your PC. See the [privacy policy](PRIVACY.md).
 - **Out of the way.** Never over fullscreen apps, not in Alt+Tab, gone when you move away.
 
 ## Install

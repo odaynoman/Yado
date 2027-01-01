@@ -25,7 +25,8 @@ Changes from other people are reviewed before they are merged.
 ## Privacy
 
 This program will not transfer any information to other networked systems unless specifically
-requested by the user or the person installing or operating it.
+requested by the user or the person installing or operating it. See the
+[privacy policy](PRIVACY.md).
 
 ## What it changes on your PC
 
